@@ -28,6 +28,9 @@ logs/
 *.etl
 
 # Local build and IDE output
+__pycache__/
+*.py[cod]
+.venv/
 .vs/
 .idea/
 [Bb]in/
