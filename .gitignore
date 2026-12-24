@@ -1,0 +1,36 @@
+# Local account data and private exports
+.env
+.env.*
+!.env.example
+*.local.json
+*.user
+*.pfx
+*.pem
+*.key
+auth.json
+.credentials*
+.codex/
+.claude/
+.local/
+private/
+profiles/
+exports/
+logs/
+*.log
+*.jsonl
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.dmp
+*.etl
+
+# Local build and IDE output
+.vs/
+.idea/
+[Bb]in/
+[Oo]bj/
+artifacts/
+TestResults/
