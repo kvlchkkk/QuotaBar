@@ -1,5 +1,11 @@
 *.md text eol=lf
 *.py text eol=lf
+*.cs text eol=lf
+*.csproj text eol=lf
+*.slnx text eol=lf
+*.props text eol=lf
+packages.lock.json text eol=lf
+.editorconfig text eol=lf
 docs/requirements.txt -text
 .gitignore text eol=lf
 .gitattributes text eol=lf

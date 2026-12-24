@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../QuotaBar.Application/QuotaBar.Application.csproj" />
+  </ItemGroup>
+</Project>

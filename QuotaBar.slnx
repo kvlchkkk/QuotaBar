@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/QuotaBar.Application/QuotaBar.Application.csproj" />
+    <Project Path="src/QuotaBar.Domain/QuotaBar.Domain.csproj" />
+    <Project Path="src/QuotaBar.Providers/QuotaBar.Providers.csproj" />
+    <Project Path="src/QuotaBar.Storage/QuotaBar.Storage.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/QuotaBar.Tests/QuotaBar.Tests.csproj" />
+  </Folder>
+</Solution>
