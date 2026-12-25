@@ -179,6 +179,62 @@ public sealed class FloatingBarTests
         finally { bar.Close(); }
     });
 
+    [Fact]
+    public void SettingsClearBottomBarWithoutMovingIt()
+    {
+        // Gear click just inside the bottom right corner of the single Claude tile.
+        var desktop = new Native.Bounds { Right = 2560, Bottom = 1400 };
+        var strip = new Native.Bounds { Left = 622, Top = 1321, Right = 865, Bottom = 1394 };
+        var original = MainWindow.Fit(desktop, new Native.Point(842, 1358), 1, 790, false);
+        Assert.True(original.Bottom > strip.Top);
+        var placed = BarPlacement.Avoid(desktop, original, strip, 1);
+        Assert.Equal(strip.Top - 12, placed.Bottom);
+        Assert.Equal(original.Left, placed.Left);
+        Assert.Equal(790, placed.Bottom - placed.Top);
+        Assert.Equal(placed, BarPlacement.Avoid(desktop, placed, strip, 1));
+        Assert.Equal(original, BarPlacement.Avoid(desktop, original,
+            new Native.Bounds { Left = -300, Top = 200, Right = -20, Bottom = 600 }, 1));
+    }
+
+    [Theory]
+    [InlineData(1.0, 1366, 720, 0, 0)]
+    [InlineData(1.25, 1920, 1040, -1920, 0)]
+    [InlineData(1.5, 1920, 1040, 0, -1080)]
+    [InlineData(1.75, 2560, 1380, 1920, -400)]
+    [InlineData(2.0, 3840, 2060, -3840, -2160)]
+    public void SettingsKeepGapOnEveryEdge(double dpi, int w, int h, int x, int y)
+    {
+        var desktop = new Native.Bounds { Left = x, Top = y, Right = x + w, Bottom = y + h };
+        int gap = (int)Math.Ceiling(12 * dpi);
+        foreach (var edge in Enum.GetValues<BarEdge>())
+        foreach (var vertical in new[] { true, false })
+        foreach (var scale in new[] { .75, 1, 1.25 })
+        {
+            var strip = BarPlacement.Fit(desktop, new(Edge: edge), (int)((vertical ? 189 : 780) * dpi * scale),
+                (int)((vertical ? 329 : 73) * dpi * scale), (int)(6 * dpi));
+            var original = MainWindow.Fit(desktop, new Native.Point(strip.Right - 16, strip.Bottom - 16), dpi, 790, false);
+            var p = BarPlacement.Avoid(desktop, original, strip, dpi);
+            Assert.True(p.Left >= x && p.Top >= y && p.Right <= x + w && p.Bottom <= y + h);
+            Assert.Equal(original.Right - original.Left, p.Right - p.Left);
+            Assert.True(p.Bottom - p.Top >= 160 * dpi);
+            Assert.True(p.Bottom + gap <= strip.Top || p.Top >= strip.Bottom + gap ||
+                p.Right + gap <= strip.Left || p.Left >= strip.Right + gap,
+                $"Overlap for {dpi}, {edge}, vertical={vertical}, scale={scale}");
+        }
+    }
+
+    [Fact]
+    public void SettingsScrollWhenNeitherSideHasEnoughRoom()
+    {
+        var area = new Native.Bounds { Right = 1280, Bottom = 680 };
+        var strip = new Native.Bounds { Left = 150, Top = 600, Right = 1130, Bottom = 674 };
+        var panel = MainWindow.Fit(area, new Native.Point(1100, 640), 1, 790, false);
+        var placed = BarPlacement.Avoid(area, panel, strip, 1);
+        Assert.Equal(8, placed.Top);
+        Assert.Equal(588, placed.Bottom);
+        Assert.Equal(492, placed.Right - placed.Left);
+    }
+
     private static Size Draw(BarFace face, string name)
     {
         face.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

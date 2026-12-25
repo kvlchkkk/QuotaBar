@@ -19,6 +19,7 @@ internal sealed class FloatingBar : Window
     private BarSettings _settings = new();
     private BoardModel? _data;
     private Palette _palette;
+    private bool _editing;
     private bool _english, _folded, _closed, _moving, _placing;
     private long _lastHover;
     private Point _grab;
@@ -82,6 +83,17 @@ internal sealed class FloatingBar : Window
         if (settings.HideFullscreen || settings.AutoHide) _timer.Start();
         else _timer.Stop();
     }
+
+    internal void SetEditing(bool editing)
+    {
+        if (_closed || _editing == editing) return;
+        _editing = editing;
+        if (editing) Unfold();
+        else _lastHover = Environment.TickCount64;
+    }
+
+    internal Bounds? VisibleBounds =>
+        IsVisible && GetWindowRect(_window, out var rect) ? rect : null;
 
     private void ApplyStyle()
     {
@@ -150,7 +162,7 @@ internal sealed class FloatingBar : Window
             ArrangeBar();
             _lastHover = Environment.TickCount64;
         }
-        if (!_settings.AutoHide || _settings.PassThrough || _folded) return;
+        if (_editing || !_settings.AutoHide || _settings.PassThrough || _folded) return;
         if (IsMouseOver) _lastHover = Environment.TickCount64;
         else if (Environment.TickCount64 - _lastHover >= 3000)
         {

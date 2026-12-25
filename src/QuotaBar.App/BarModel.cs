@@ -78,6 +78,37 @@ internal static class BarPlacement
         return new() { Left = x, Top = y, Right = x + width, Bottom = y + height };
     }
 
+    // All bounds are in physical screen pixels, including negative monitor coordinates.
+    internal static Native.Bounds Avoid(Native.Bounds area, Native.Bounds panel, Native.Bounds bar, double dpi)
+    {
+        int gap = (int)Math.Ceiling(12 * dpi), pad = (int)Math.Round(8 * dpi);
+        if (panel.Right + gap <= bar.Left || panel.Left >= bar.Right + gap ||
+            panel.Bottom + gap <= bar.Top || panel.Top >= bar.Bottom + gap) return panel;
+
+        int width = panel.Right - panel.Left, height = panel.Bottom - panel.Top;
+        int left = area.Left + pad, right = area.Right - pad;
+        int top = area.Top + pad, bottom = area.Bottom - pad;
+        var candidates = new List<Native.Bounds>(4);
+
+        void TryPlace(int x, int y, int h)
+        {
+            if (x < left || x + width > right || y < top || y + h > bottom ||
+                h < Math.Min(height, (int)Math.Ceiling(160 * dpi))) return;
+            candidates.Add(new() { Left = x, Top = y, Right = x + width, Bottom = y + h });
+        }
+
+        // The settings page scrolls vertically. Preserve its width and prefer the full height.
+        int above = Math.Min(height, bar.Top - gap - top);
+        TryPlace(panel.Left, bar.Top - gap - above, above);
+        TryPlace(panel.Left, bar.Bottom + gap, Math.Min(height, bottom - bar.Bottom - gap));
+        TryPlace(bar.Left - gap - width, panel.Top, height);
+        TryPlace(bar.Right + gap, panel.Top, height);
+
+        return candidates.OrderByDescending(r => r.Bottom - r.Top)
+            .ThenBy(r => Math.Abs(r.Left - panel.Left) + Math.Abs(r.Top - panel.Top))
+            .FirstOrDefault(panel);
+    }
+
     internal static BarEdge Snap(Native.Bounds area, Native.Bounds bar, int distance)
     {
         var edges = new[] { (BarEdge.Top, Math.Abs(bar.Top - area.Top)), (BarEdge.Bottom, Math.Abs(area.Bottom - bar.Bottom)),

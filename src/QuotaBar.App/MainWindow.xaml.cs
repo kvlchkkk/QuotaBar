@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private bool _quitting, _menu, _attached, _layoutQueued;
     private Point _anchor;
     private bool _dragged;
+    private Bounds? _optionsPosition;
     private long _lastDismissed, _lastSelection;
     internal bool TrayReady => _tray?.Registered == true;
 
@@ -44,7 +45,21 @@ public partial class MainWindow : Window
         Board.ExitRequested += Quit;
         Board.DataContextChanged += (_, _) => UpdateSurfaces();
         Board.ClockChanged += () => UpdateSurfaces(Board.Snapshot());
-        Board.BarChanged += () => UpdateSurfaces(Board.Snapshot());
+        Board.BarChanged += () =>
+        {
+            UpdateSurfaces(Board.Snapshot());
+            if (Board.BarPage.IsVisible) ResizeBoard();
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (_quitting) return;
+            if (IsVisible && Board.BarPage.Visibility == Visibility.Visible) ResizeBoard();
+            if (!IsVisible)
+            {
+                _optionsPosition = null;
+                Strip?.SetEditing(false);
+            }
+        };
         Board.DragFinished += RememberPosition;
         DpiChanged += (_, _) => QueueLayout();
         Deactivated += (_, _) =>
@@ -129,6 +144,7 @@ public partial class MainWindow : Window
         {
             Strip = new FloatingBar(_hwnd);
             Strip.Moved += Board.ChangeBar;
+            Strip.DpiChanged += (_, _) => QueueLayout();
             Strip.Closed += (_, _) =>
             {
                 Strip = null;
@@ -242,6 +258,7 @@ public partial class MainWindow : Window
     private void ShowPanel(bool tray)
     {
         if (_quitting) return;
+        _optionsPosition = null;
         _attached = tray;
         _dragged = false;
         GetCursorPos(out _anchor);
@@ -258,6 +275,7 @@ public partial class MainWindow : Window
     private void RememberPosition()
     {
         if (!GetWindowRect(_hwnd, out var r)) return;
+        _optionsPosition = null;
         _anchor = new Point(r.Left, r.Top);
         _dragged = true;
         _attached = false;
@@ -286,6 +304,18 @@ public partial class MainWindow : Window
         if (!GetMonitorInfo(MonitorFromPoint(_anchor, 2), ref info)) return;
         var dpi = VisualTreeHelper.GetDpi(this);
         var rect = Fit(info.Work, _anchor, dpi.DpiScaleX, Board.PreferredHeight, _dragged);
+        bool editing = Board.BarPage.Visibility == Visibility.Visible && IsVisible;
+        Strip?.SetEditing(editing);
+        if (editing)
+        {
+            // Keep the controls under the pointer while the preview changes size.
+            if (_optionsPosition is { } previous)
+                rect = Fit(info.Work, new Point(previous.Left, previous.Top), dpi.DpiScaleX, Board.PreferredHeight, true);
+            if (Strip?.VisibleBounds is { } bar)
+                rect = BarPlacement.Avoid(info.Work, rect, bar, dpi.DpiScaleX);
+            _optionsPosition = rect;
+        }
+        else _optionsPosition = null;
         Width = (rect.Right - rect.Left) / dpi.DpiScaleX;
         Height = (rect.Bottom - rect.Top) / dpi.DpiScaleY;
         SetWindowPos(_hwnd, 0, rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top, 0x14);

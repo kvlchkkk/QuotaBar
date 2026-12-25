@@ -120,6 +120,44 @@ public sealed class ShellTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public Task SettingsFollowLiveWindowChanges() => PrototypeTests.RunSta(async () =>
+    {
+        var panel = new MainWindow(false) { Opacity = 0, ShowActivated = false };
+        try
+        {
+            panel.Show();
+            for (int i = 0; i < 80 && panel.Strip?.VisibleBounds == null; i++) await Task.Delay(25);
+            var strip = Assert.IsType<FloatingBar>(panel.Strip);
+            var handle = new System.Windows.Interop.WindowInteropHelper(panel).Handle;
+            var options = new BarSettings(HideFullscreen: false, Topmost: false, Edge: BarEdge.Bottom,
+                Group: BarGroup.Claude, AutoHide: true);
+            panel.Board.ChangeBar(options);
+            panel.Board.OpenBarOptions();
+            void Verify()
+            {
+                Assert.True(panel.Board.BarPage.IsVisible);
+                Assert.True(Native.GetWindowRect(handle, out var p));
+                var b = Assert.IsType<Native.Bounds>(strip.VisibleBounds);
+                Assert.True(b.Right - b.Left > 60);
+                Assert.True(p.Right < b.Left || p.Left > b.Right || p.Bottom < b.Top || p.Top > b.Bottom);
+            }
+            Verify();
+            Assert.True(Native.GetWindowRect(handle, out var first));
+            // Move the strip directly into the settings window, then change its width and orientation.
+            panel.Board.ChangeBar(options with { Edge = BarEdge.Free, X = first.Left, Y = first.Top + 35 });
+            Verify();
+            panel.Board.ChangeBar(options with { Group = BarGroup.All, Scale = 125 });
+            Verify();
+            panel.Board.ChangeBar(options with { Group = BarGroup.All, Vertical = true, Edge = BarEdge.Right });
+            Verify();
+            panel.Hide();
+            panel.Show();
+            Verify();
+        }
+        finally { panel.Quit(); }
+    });
+
     private sealed class DesktopFactAttribute : FactAttribute
     {
         public DesktopFactAttribute()
