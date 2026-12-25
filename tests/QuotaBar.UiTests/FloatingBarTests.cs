@@ -117,7 +117,7 @@ public sealed class FloatingBarTests
         face.Render(view.Snapshot()!, view.Bar, Palette.Dark, false, false);
         var size = Draw(face, "taskbar-both");
         Assert.InRange(size.Height, 40, 44); // Fits a 48 px taskbar without shrinking the text.
-        Assert.InRange(size.Width, 500, 700);
+        Assert.InRange(size.Width, 500, 800);
         Click("DirectionHorizontal");
         Assert.False(view.Bar.Docked || view.Bar.Vertical || view.Bar.FixedPosition || view.Bar.Topmost);
         Assert.False((view.Bar with { TaskbarPosition = 101 }).Valid);

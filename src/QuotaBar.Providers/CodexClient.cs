@@ -131,7 +131,7 @@ internal sealed class CodexClient(TimeProvider clock, int participants = 3)
             using var abort = token.Register(Stop);
             _ = app.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
             app.StandardInput.AutoFlush = true;
-            await Call(app, 1, "initialize", new { clientInfo = new { name = "quotabar", title = "QuotaBar", version = "0.9.2" } }, token);
+            await Call(app, 1, "initialize", new { clientInfo = new { name = "quotabar", title = "QuotaBar", version = "0.9.3" } }, token);
             await app.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"initialized","params":{}}""".AsMemory(), token);
             var before = CodexProtocol.Identity(await Call(app, 2, "account/read", new { refreshToken = false }, token));
             await ready(token);

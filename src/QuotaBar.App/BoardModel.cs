@@ -10,6 +10,7 @@ public enum SortBy { Profile, Session, Week, Reset }
 public sealed record Meter(string Label, decimal? Remaining, string Text, string Tone,
     string Date, string Until, DateTimeOffset? Deadline)
 {
+    public string Brief { get; init; } = "";
     public double WidthFraction => (double)(Remaining ?? 0m) / 100;
 }
 
@@ -39,6 +40,18 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
             return T($"{minutes} мин", $"{minutes}m");
         }
 
+        // Short countdown for the taskbar. Without a known deadline the window length is shown instead.
+        string Brief(DateTimeOffset? deadline, WindowKey key)
+        {
+            if (deadline is null) return key == Demo.Short ? T("5ч", "5h") : T("7д", "7d");
+            var minutes = Math.Max(0, (int)Math.Ceiling((deadline.Value - now).TotalMinutes));
+            var (days, hours) = (minutes / 1440, minutes % 1440 / 60);
+            const char thin = '\u2009';
+            if (days > 0) return T($"{days}д{thin}{hours}ч", $"{days}d{thin}{hours}h");
+            if (hours > 0) return T($"{hours}ч{thin}{minutes % 60}м", $"{hours}h{thin}{minutes % 60}m");
+            return T($"{minutes}м", $"{minutes}m");
+        }
+
         Meter Read(PoolSnapshot pool, WindowKey key, string label)
         {
             var observation = pool.Windows.SingleOrDefault(o => o.Change.Key == key);
@@ -47,7 +60,7 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
             var reset = observation?.Change.ResetsAt;
             var valid = pct != null ? reset : null;
             var text = pct switch { null => "—", > 0 and < 1 => "<1%", _ => $"{pct:0.#}%" };
-            return new(label, pct, text, tone, Date(reset), TimeLeft(valid), valid);
+            return new(label, pct, text, tone, Date(reset), TimeLeft(valid), valid) { Brief = Brief(valid, key) };
         }
 
         Card Create(PoolSnapshot pool, int i)

@@ -96,6 +96,8 @@ public sealed class ClaudeTests : IDisposable
         Card Read() => Assert.Single(BoardModel.Build(session, true, false).Cards);
         Assert.Equal(100m, Read().Short.Remaining);
         Assert.Equal(14m, Read().Weekly.Remaining);
+        Assert.Equal("5h", Read().Short.Brief); // Not started, so no countdown yet.
+        Assert.Equal("4d\u20090h", Read().Weekly.Brief);
         await session.RefreshAsync();
         Assert.Equal(1, _polls);
         Assert.False(session.ClaudeDue);
@@ -177,6 +179,7 @@ public sealed class ClaudeTests : IDisposable
             Assert.Equal(78.5m, card.Short.Remaining);
             Assert.Equal(0m, card.Weekly.Remaining);
             Assert.Equal(at.AddMinutes(8), card.Short.Deadline);
+            Assert.Equal("8м", card.Short.Brief);
             Assert.StartsWith("Claude Code", card.Source);
             Assert.Empty(session.Catalog.PollTargets);
             _clock.Time = at.AddMinutes(2);

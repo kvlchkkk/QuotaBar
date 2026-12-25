@@ -84,8 +84,6 @@ internal static class Appearance
         ("BarHorizontal", "Горизонтально", "Horizontal"),
         ("BarVertical", "Вертикально", "Vertical"),
         ("BarTaskbar", "Панель задач", "Taskbar"),
-        ("DockShort", "5ч", "5h"),
-        ("DockWeek", "7д", "7d"),
         ("BarOffset", "Положение", "Position"),
         ("BarFree", "Свободно", "Free"),
         ("BarTop", "Сверху", "Top"),

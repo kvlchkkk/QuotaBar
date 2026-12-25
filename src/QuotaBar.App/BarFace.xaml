@@ -27,17 +27,33 @@
                                  Background="{DynamicResource Track}" Fraction="{Binding WidthFraction}"/>
                 </StackPanel>
             </DataTemplate>
+            <DataTemplate x:Key="DockMeter">
+                <StackPanel Orientation="Horizontal">
+                    <Label Content="{Binding Text}" Style="{StaticResource MetricColor}" FontSize="17" FontWeight="Bold"
+                           Padding="0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Brief}" FontSize="12" Margin="4,2,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+                                <Style.Triggers>
+                                    <!-- When a quota is nearly gone, the wait is what matters. -->
+                                    <DataTrigger Binding="{Binding Tone}" Value="Bad">
+                                        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </DataTemplate>
             <DataTemplate x:Key="TileTaskbar">
                 <StackPanel MinWidth="124" Margin="7,0">
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Height="17" MaxWidth="132"
                                TextAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
                     <StackPanel Orientation="Horizontal" Height="22" HorizontalAlignment="Center">
-                        <TextBlock Text="{DynamicResource DockShort}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,2,3,0"/>
-                        <Label DataContext="{Binding Profile.Short}" Content="{Binding Text}" Style="{StaticResource MetricColor}"
-                               FontSize="17" FontWeight="Bold" Padding="0" VerticalAlignment="Center"/>
-                        <TextBlock Text="{DynamicResource DockWeek}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="10,2,3,0"/>
-                        <Label DataContext="{Binding Profile.Weekly}" Content="{Binding Text}" Style="{StaticResource MetricColor}"
-                               FontSize="17" FontWeight="Bold" Padding="0" VerticalAlignment="Center"/>
+                        <ContentControl Content="{Binding Profile.Short}" ContentTemplate="{StaticResource DockMeter}" Focusable="False"/>
+                        <ContentControl Content="{Binding Profile.Weekly}" ContentTemplate="{StaticResource DockMeter}" Focusable="False" Margin="12,0,0,0"/>
                     </StackPanel>
                 </StackPanel>
             </DataTemplate>
