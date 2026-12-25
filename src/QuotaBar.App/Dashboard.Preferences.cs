@@ -10,6 +10,7 @@ public partial class Dashboard
     private StartupRegistration? _startup;
     private char? _desiredShortcut = 'Q';
     private bool _restoring, _background;
+    private int _minutes = 15;
     internal Guid? TrayKey { get; private set; }
 
     internal void LoadPreferences(PreferenceStore preferences, StartupRegistration? startup)
@@ -31,6 +32,9 @@ public partial class Dashboard
         Slash.Visibility = _privacy ? Visibility.Visible : Visibility.Collapsed;
         ShortcutInput.Text = (_desiredShortcut ?? 'Q').ToString();
         BackgroundToggle.IsChecked = _background;
+        _minutes = p.RefreshMinutes is 1 or 5 ? p.RefreshMinutes : 15;
+        (_minutes switch { 1 => Every1, 5 => Every5, _ => Every15 }).IsChecked = true;
+        ApplyInterval();
         var startupState = _startup?.Enabled();
         StartupToggle.IsChecked = startupState == true;
         StartupToggle.IsEnabled = startupState.HasValue;
@@ -47,7 +51,7 @@ public partial class Dashboard
     {
         if (_restoring || _preferences == null) return;
         _preferences.Save(new(_palette, _english, _compact, _privacy, Pinned, _sort, _reverse,
-            _desiredShortcut, TrayKey, _background, Bar));
+            _desiredShortcut, TrayKey, _background, Bar, _minutes));
         ShowShellStatus();
     }
 
@@ -72,7 +76,21 @@ public partial class Dashboard
     private void BackgroundClick(object sender, RoutedEventArgs e)
     {
         _background = BackgroundToggle.IsChecked == true;
+        ApplyInterval();
         SavePreferences();
+    }
+
+    private void IntervalClick(object sender, RoutedEventArgs e)
+    {
+        _minutes = int.Parse((string)((RadioButton)sender).Tag);
+        ApplyInterval();
+        SavePreferences();
+    }
+
+    private void ApplyInterval()
+    {
+        Intervals.IsEnabled = _background;
+        if (_session is LiveSession live) live.Interval = _background ? _minutes : 15;
     }
 
     [StructLayout(LayoutKind.Sequential)]

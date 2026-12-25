@@ -49,6 +49,23 @@ public sealed class StorageTests : IDisposable
     }
 
     [Fact]
+    public async Task UnchangedMinuteReadingsAreThinnedButChangesSurvive()
+    {
+        using (var db = SqliteQuotaStore.OpenPersonal(FileName))
+        {
+            for (int i = 0; i <= 180; i++)
+                Assert.Equal(1, await db.AppendAsync(Batch(i, new WindowChange(Demo.Short, new(Used: i < 90 ? 20 : 21)))));
+            var latest = Assert.Single(await db.CurrentAsync());
+            Assert.Equal(_time.AddMinutes(180), latest.ObservedAt);
+            Assert.Equal(79m, latest.Change.RemainingPercent);
+        }
+        Assert.InRange(Execute("SELECT count(*) FROM observations"), 4, 8);
+        // Both sides of the change are kept, so its time is not lost.
+        foreach (int minute in new[] { 0, 89, 90, 180 })
+            Assert.Equal(1, Execute($"SELECT count(*) FROM observations WHERE observed={_time.AddMinutes(minute).UtcTicks}"));
+    }
+
+    [Fact]
     public async Task ReplayAndLateArrivalsDoNotAdvanceOtherWindowsOrReviveRemovedOnes()
     {
         using var db = SqliteQuotaStore.OpenPersonal(FileName);

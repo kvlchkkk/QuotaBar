@@ -92,18 +92,24 @@ internal sealed class LiveSession : IBoardSession
     internal Func<CancellationToken, Task<ClaudeReading>> ClaudeUsage { get; init; } = ClaudeBridge.UsageAsync;
     private DateTimeOffset? _polledClaude;
     private bool Blocked => ClaudeError is ReadError.SignInRequired or ReadError.IdentityMismatch or ReadError.Forbidden;
+    private int _claudeFailures;
+    // Minutes between background checks. Repeated Claude failures stretch the pause up to half an hour.
+    internal int Interval { get; set; } = 15;
+    private int ClaudeInterval => Math.Min(5, Interval);
     private bool PollDue(double minutes) => double.IsFinite(minutes) && (_polledClaude == null || Now < _polledClaude ||
-        Now - _polledClaude >= TimeSpan.FromMinutes(minutes));
+        Now - _polledClaude >= TimeSpan.FromMinutes(Math.Max(minutes,
+            _claudeFailures == 0 ? 0 : Math.Min(30, 1 << Math.Min(5, _claudeFailures)))));
     private bool VerifyDue => _checkedClaude == null || Now < _checkedClaude || Now - _checkedClaude >= TimeSpan.FromMinutes(5);
-    internal bool ClaudeDue => Profiles.ClaudeLink is Guid link && (VerifyDue || PollDue(5) ||
+    internal bool ClaudeDue => Profiles.ClaudeLink is Guid link && (VerifyDue || PollDue(ClaudeInterval) ||
         (!Blocked && ClaudeBridge.Read(DirectoryPath) is { } e && e.Link == link &&
          e.At <= Now && (_lastEvent == null || e.At > _lastEvent)));
 
     // Local events are read at any time. The account totals come from the CLI at most once per interval.
-    internal async Task ImportClaudeAsync(double interval = 5)
+    internal async Task ImportClaudeAsync(double? interval = null)
     {
         if (Profiles.ClaudeLink is not Guid link) return;
-        bool poll = PollDue(interval);
+        bool poll = PollDue(interval ?? ClaudeInterval);
+        if (poll) _polledClaude = Now; // A failed attempt also waits for the next interval.
         if (VerifyDue || (poll && Now - _checkedClaude >= TimeSpan.FromSeconds(30)))
         {
             var owner = await ClaudeIdentity(Profiles.ClaudeKey, Lifetime);
@@ -111,13 +117,13 @@ internal sealed class LiveSession : IBoardSession
                 owner != Profiles.ClaudeOwner ? ReadError.IdentityMismatch : ReadError.None;
             _checkedClaude = Now;
         }
-        if (poll) _polledClaude = Now; // A failed attempt also waits for the next interval.
         if (Blocked) return;
         var item = ClaudeBridge.Read(DirectoryPath);
         if (item != null && item.Link == link && item.At <= Now && !(item.At <= _lastEvent))
             await RecordClaudeAsync(item.At, item.Limits);
         if (!poll) return;
         var reading = await ClaudeUsage(Lifetime);
+        _claudeFailures = reading.Error == ReadError.None ? 0 : _claudeFailures + 1;
         if (reading.Limits != null) await RecordClaudeAsync(Now, reading.Limits);
         else if (reading.Error != ReadError.None) ClaudeError = reading.Error;
     }
@@ -142,7 +148,7 @@ internal sealed class LiveSession : IBoardSession
     internal double Overlap => _codex?.OverlapMilliseconds ?? 0;
     internal bool Due => !_attempt.HasValue || Now - _attempt >= TimeSpan.FromMinutes(5) || Now < _attempt;
     internal bool BackgroundDue => Profiles.ActiveCount > 0 && (!_attempt.HasValue ||
-        Now - _attempt >= TimeSpan.FromMinutes(15) || Now < _attempt);
+        Now - _attempt >= TimeSpan.FromMinutes(Interval) || Now < _attempt);
     internal int WaitSeconds => _attempt.HasValue && Now >= _attempt
         ? Math.Max(0, (int)Math.Ceiling(60 - (Now - _attempt.Value).TotalSeconds)) : 0;
     internal bool Complete => Profiles.ActiveCount > 0 && Results.Count == Profiles.ActiveCount
@@ -197,6 +203,7 @@ internal sealed class LiveSession : IBoardSession
         if (Profiles.ClaudeLink != next.ClaudeLink)
         {
             _lastEvent = _checkedClaude = _polledClaude = null;
+            _claudeFailures = 0;
             ClaudeError = ReadError.None;
         }
         Profiles = next;
@@ -221,10 +228,12 @@ internal sealed class LiveSession : IBoardSession
 
     public async Task RefreshAsync()
     {
-        if (!Reading) await ImportClaudeAsync(1);
-        if (Reading || WaitSeconds > 0 || Profiles.ActiveCount == 0) return;
+        if (Reading) return;
+        bool codex = WaitSeconds == 0 && Profiles.ActiveCount > 0;
+        if (codex) _attempt = Now;
+        await ImportClaudeAsync(1);
+        if (!codex) return;
         Reading = true;
-        _attempt = Now;
         try
         {
             var results = await _monitor.RefreshAsync(_stop.Token);

@@ -26,7 +26,7 @@ public partial class Dashboard : UserControl, IDisposable
     private bool _shortcutFailed, _trayMissing, _storageFault;
     public double PreferredHeight => BarPage.Visibility == Visibility.Visible ? 790 :
         AccountPage.Visibility == Visibility.Visible ? 652 :
-        SettingsPage.Visibility == Visibility.Visible ? (_session is LiveSession ? 690 : 720) :
+        SettingsPage.Visibility == Visibility.Visible ? (_session is LiveSession ? 734 : 720) :
         Editor.Visibility == Visibility.Visible ? 332 :
         (_compact ? 426 : 704) + (_expanded.HasValue ? 100 : 0) +
         (_session is LiveSession && DataContext is BoardModel model ? (model.Cards.Length - 4) * (_compact ? 53 : 109) : 0);
@@ -105,6 +105,7 @@ public partial class Dashboard : UserControl, IDisposable
     {
         _session = live;
         LiveOptions.Visibility = Visibility.Visible;
+        ApplyInterval();
         ScenarioTitle.Visibility = Scenarios.Visibility = Visibility.Collapsed;
         ApplyAppearance();
         await RunAsync(live.InitializeAsync);
@@ -198,15 +199,16 @@ public partial class Dashboard : UserControl, IDisposable
     private void Tick(object? sender, EventArgs args)
     {
         if (_busy || _closed) return;
-        if (_session is LiveSession { ClaudeDue: true } linked && !ManagingAccounts && !_storageFault)
-        {
-            _ = RunAsync(() => linked.ImportClaudeAsync());
-            return;
-        }
         if (_background && _session is LiveSession { BackgroundDue: true } && ActiveRecently() &&
             AccountPage.Visibility != Visibility.Visible && !PickingDirectory)
         {
             _ = RefreshLiveAsync();
+            return;
+        }
+        // Covers Claude alone. A Codex refresh above already includes it.
+        if (_session is LiveSession { ClaudeDue: true } linked && !ManagingAccounts && !_storageFault && ActiveRecently())
+        {
+            _ = RunAsync(() => linked.ImportClaudeAsync());
             return;
         }
         if (!IsVisible || !Home.IsVisible)

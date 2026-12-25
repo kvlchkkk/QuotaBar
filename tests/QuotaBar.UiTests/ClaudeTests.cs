@@ -116,6 +116,38 @@ public sealed class ClaudeTests : IDisposable
     }
 
     [Fact]
+    public async Task MinuteIntervalPollsEachMinuteAndBacksOffAfterFailures()
+    {
+        _usage = new(new(new(10, _clock.Time.AddHours(3)), new(20, _clock.Time.AddDays(4))));
+        using var session = Open();
+        session.Interval = 1;
+        await session.InitializeAsync();
+        async Task Minutes(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                _clock.Time = _clock.Time.AddMinutes(1);
+                await session.RefreshAsync();
+            }
+        }
+        await session.RefreshAsync();
+        await Minutes(5);
+        Assert.Equal(6, _polls);
+        Assert.False(session.ClaudeDue);
+        _usage = new(null, ReadError.Unavailable);
+        await Minutes(1);
+        Assert.Equal(7, _polls);
+        await Minutes(14); // Waits 2, 4 and 8 minutes.
+        Assert.Equal(10, _polls);
+        _usage = new(new(null, new(20, _clock.Time.AddDays(4))));
+        await Minutes(16);
+        Assert.Equal(11, _polls);
+        await Minutes(3);
+        Assert.Equal(14, _polls);
+        Assert.Equal(ReadError.None, session.ClaudeError);
+    }
+
+    [Fact]
     public void OwnerRequiresConfirmedClaudeLoginAndScope()
     {
         var key = _profiles.ClaudeKey;

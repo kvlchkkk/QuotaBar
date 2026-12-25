@@ -85,6 +85,15 @@ public sealed class MvpTests : IDisposable
             }
             await Press("Setup");
             LiveSessionTests.Preview(view, "mvp-settings");
+            Assert.False(Get<UniformGrid>("Intervals").IsEnabled);
+            Assert.Equal(15, live.Interval);
+            Get<CheckBox>("BackgroundToggle").IsChecked = true;
+            await Press("BackgroundToggle");
+            await Press("Every1");
+            Assert.Equal(1, live.Interval);
+            Assert.Equal(1, store.Current.RefreshMinutes);
+            await Press("Every15");
+            Assert.Equal(15, live.Interval);
             Assert.Equal(0d, Get<ScrollViewer>("SettingsPage").ScrollableHeight);
             await Press("ManageButton");
             LiveSessionTests.Preview(view, "mvp-accounts");

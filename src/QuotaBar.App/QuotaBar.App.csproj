@@ -6,7 +6,7 @@
     <AssemblyName>QuotaBar</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/QuotaBar.ico</ApplicationIcon>
-    <Version>0.9.5</Version>
+    <Version>0.9.6</Version>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="QuotaBar.UiTests"/>

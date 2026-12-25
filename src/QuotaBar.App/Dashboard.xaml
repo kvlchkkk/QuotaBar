@@ -242,7 +242,12 @@
                         <CheckBox x:Name="StartupToggle" Click="StartupClick" Style="{StaticResource OptionSwitch}" Content="{DynamicResource Startup}" Margin="0,0,0,6"
                                   Foreground="{DynamicResource Ink}" VerticalContentAlignment="Center"/>
                         <CheckBox x:Name="BackgroundToggle" Click="BackgroundClick" Style="{StaticResource OptionSwitch}" Content="{DynamicResource BackgroundLabel}"
-                                  Foreground="{DynamicResource Ink}" Margin="2,0" VerticalContentAlignment="Center"/>
+                                  Foreground="{DynamicResource Ink}" Margin="0" VerticalContentAlignment="Center"/>
+                        <UniformGrid x:Name="Intervals" Columns="3" Margin="0,6,0,0">
+                            <RadioButton x:Name="Every1" Content="{DynamicResource EveryMinute}" Tag="1" GroupName="Interval" Click="IntervalClick" Height="34" Margin="2"/>
+                            <RadioButton x:Name="Every5" Content="{DynamicResource EveryFive}" Tag="5" GroupName="Interval" Click="IntervalClick" Height="34" Margin="2"/>
+                            <RadioButton x:Name="Every15" Content="{DynamicResource EveryQuarter}" Tag="15" GroupName="Interval" Click="IntervalClick" Height="34" Margin="2"/>
+                        </UniformGrid>
                         <TextBlock x:Name="OptionsFeedback" Style="{StaticResource Hint}" Margin="2,4,0,5" AutomationProperties.LiveSetting="Polite"/>
                     </StackPanel>
                     <TextBlock Text="{DynamicResource Theme}" FontWeight="SemiBold"/>

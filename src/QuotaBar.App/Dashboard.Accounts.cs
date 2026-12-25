@@ -118,8 +118,8 @@ public partial class Dashboard
             ? T("Выберите отдельный CODEX_HOME, в котором уже выполнен вход через Codex CLI.",
                 "Choose a separate CODEX_HOME already signed into Codex CLI.") :
             manual ? settings.ClaudeLink != null
-                ? T("Общий расход аккаунта, включая Desktop и веб. Проверка раз в 5 минут, запросов модели нет.",
-                    "Account-wide usage including Desktop and web. Checked every 5 minutes without model requests.")
+                ? T("Общий расход аккаунта, включая Desktop и веб. Частота задаётся в настройках, запросов модели нет.",
+                    "Account-wide usage including Desktop and web. Set the interval in settings. No model requests.")
                 : T("Один раз выполните claude auth login в терминале, затем нажмите «Подключить Claude».",
                     "Run claude auth login once in a terminal, then choose Connect Claude.") :
             T("Скрытый профиль обновляется. Архив приостанавливает проверку и сохраняет историю.",
@@ -162,8 +162,8 @@ public partial class Dashboard
                 Present();
                 RenderAccounts(enable ? Personal.ClaudeError == ReadError.None
                     ? T("Подключено. Лимиты получены.", "Connected. Limits received.")
-                    : T("Подключено, но лимиты пока недоступны. Повтор через 5 минут.",
-                        "Connected, but limits are unavailable. Retrying in 5 minutes.")
+                    : T("Подключено, но лимиты пока недоступны. Повторим автоматически.",
+                        "Connected, but limits are unavailable. Retrying automatically.")
                     : T("Отключено. Доступен ручной ввод.", "Disconnected. Manual entry is available."));
             }
             catch (InvalidOperationException)

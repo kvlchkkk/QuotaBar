@@ -168,12 +168,35 @@ public sealed class SqliteQuotaStore : IQuotaStore, IDisposable
                     """, tx);
                 BindKey(update, item);
                 update.ExecuteNonQuery();
+                Thin(item, tx);
                 written++;
             }
             cancellation.ThrowIfCancellationRequested();
             tx.Commit();
             return written;
         }, cancellation);
+
+    // Frequent checks mostly repeat the same reading. Keep both ends of an unchanged run, at least one per hour.
+    private void Thin(Observation item, SqliteTransaction tx)
+    {
+        var last = new List<Observation>(3);
+        using (var query = Command("""
+            SELECT payload FROM observations WHERE pool=$pool AND window=$window AND observed<=$observed
+            ORDER BY observed DESC LIMIT 3
+            """, tx))
+        {
+            BindKey(query, item);
+            using var reader = query.ExecuteReader();
+            while (reader.Read())
+                if (JsonSerializer.Deserialize<Observation>(reader.GetString(0)) is { } row) last.Add(row);
+        }
+        if (last.Count < 3 || last[0].ObservedAt - last[2].ObservedAt >= TimeSpan.FromHours(1) ||
+            last.Any(o => o.Change != item.Change || o.Origin != item.Origin || o.BindingId != item.BindingId ||
+                o.Generation != item.Generation)) return;
+        using var remove = Command("DELETE FROM observations WHERE pool=$pool AND window=$window AND observed=$observed", tx);
+        BindKey(remove, last[1]);
+        remove.ExecuteNonQuery();
+    }
 
     public Task ForgetAsync(PoolKey pool, Guid bindingId, bool history, CancellationToken token = default) =>
         RunAsync(() =>

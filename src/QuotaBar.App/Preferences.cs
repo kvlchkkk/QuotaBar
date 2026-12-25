@@ -7,7 +7,8 @@ namespace QuotaBar.App;
 
 internal sealed record Preferences(Palette Theme = Palette.Dark, bool English = false, bool Compact = false,
     bool Private = false, bool Pinned = false, SortBy Sort = SortBy.Profile, bool Reverse = false,
-    char? Shortcut = 'Q', Guid? Tray = null, bool Background = false, BarSettings? Bar = null);
+    char? Shortcut = 'Q', Guid? Tray = null, bool Background = false, BarSettings? Bar = null,
+    int RefreshMinutes = 15);
 
 internal sealed class PreferenceStore(string folder)
 {
