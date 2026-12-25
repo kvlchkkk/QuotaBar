@@ -92,6 +92,7 @@ public sealed class MvpTests : IDisposable
             Get<TextBox>("AliasInput").Text = "Профиль A";
             await Press("SaveAlias");
             Assert.Equal("Профиль A", live.Profiles.Codex[0].Alias);
+            view.ChangeBar(view.Bar with { Group = BarGroup.Favorites, Favorites = [key, settings.ClaudeKey] });
             await Press("MoveDown");
             Assert.Equal(key, live.Profiles.Codex[1].Key);
             Assert.Equal(key, view.TrayKey);
@@ -101,6 +102,8 @@ public sealed class MvpTests : IDisposable
             Assert.NotEqual(key, view.TrayKey);
             await Press("ArchiveAccount");
             Assert.Equal(2, live.Profiles.ActiveCount);
+            Assert.Contains(key, view.Bar.Favorites!);
+            Assert.True(Assert.Single(BarCell.Build(view.Snapshot()!, view.Bar, false)).Profile.Manual);
             clock.Time = clock.Time.AddMinutes(16);
             Assert.True(live.BackgroundDue);
             await view.RefreshLiveAsync();
@@ -119,6 +122,7 @@ public sealed class MvpTests : IDisposable
             Assert.Equal(3, live.Profiles.Codex.Length);
             Get<CheckBox>("EraseHistory").IsChecked = true;
             await Press("ConfirmDelete");
+            Assert.Equal(settings.ClaudeKey, Assert.Single(view.Bar.Favorites!));
             Assert.Equal(2, live.Profiles.Codex.Length);
             await Press("AccountsBack");
             await Press("Light");
@@ -140,6 +144,7 @@ public sealed class MvpTests : IDisposable
         using var restored = new Dashboard(clock);
         restored.LoadPreferences(preferences, null);
         await restored.StartLiveAsync(new LiveSession(saved, Database, clock, provider));
+        Assert.Equal(settings.ClaudeKey, Assert.Single(restored.Bar.Favorites!));
         Assert.True(restored.IsEnglish && restored.IsPrivate && restored.Pinned && preferences.Current.Compact);
         Assert.Equal(Palette.Light, preferences.Current.Theme);
         Assert.Equal(3, restored.Snapshot()!.Cards.Length);

@@ -24,7 +24,8 @@ public partial class Dashboard : UserControl, IDisposable
     internal event Action? ClockChanged;
     internal PanelShortcut? Shortcut { get; set; }
     private bool _shortcutFailed, _trayMissing, _storageFault;
-    public double PreferredHeight => AccountPage.Visibility == Visibility.Visible ? 652 :
+    public double PreferredHeight => BarPage.Visibility == Visibility.Visible ? 790 :
+        AccountPage.Visibility == Visibility.Visible ? 652 :
         SettingsPage.Visibility == Visibility.Visible ? (_session is LiveSession ? 690 : 720) :
         Editor.Visibility == Visibility.Visible ? 332 :
         (_compact ? 426 : 704) + (_expanded.HasValue ? 100 : 0) +
@@ -65,6 +66,8 @@ public partial class Dashboard : UserControl, IDisposable
     internal void SetDefaultShortcut()
     {
         _shortcutFailed = Shortcut?.Change(_desiredShortcut) != true;
+        _barFailed = BarShortcut != null && (Bar.Shortcut != null && Bar.Shortcut == _desiredShortcut ||
+            !BarShortcut.Change(Bar.Shortcut));
         ShowShellStatus();
     }
 
@@ -72,7 +75,7 @@ public partial class Dashboard : UserControl, IDisposable
     {
         if (Shortcut == null) return;
         char? requested = sender == DisableShortcut ? null : ShortcutInput.Text.FirstOrDefault();
-        _shortcutFailed = !Shortcut.Change(requested);
+        _shortcutFailed = requested != null && Bar.Shortcut == requested || !Shortcut.Change(requested);
         if (!_shortcutFailed) { _desiredShortcut = requested; SavePreferences(); }
         ShowShellStatus();
     }
@@ -87,7 +90,7 @@ public partial class Dashboard : UserControl, IDisposable
         ShellNotice.Text = _storageFault ? T("Ошибка базы. Проверьте локальные данные.", "Storage error. Check local files.")
             : _preferences?.Failed == true ? T("Настройки не сохранены. Проверьте файл.", "Settings not saved. Check file.")
             : _trayMissing ? T("Трей недоступен. Выход через настройки.", "Tray unavailable. Quit via settings.")
-            : _shortcutFailed ? T("Сочетание недоступно. Откройте настройки.", "Shortcut unavailable. Open settings.") : "";
+            : _shortcutFailed || _barFailed ? T("Сочетание недоступно. Откройте настройки.", "Shortcut unavailable. Open settings.") : "";
         ShellNotice.Visibility = ShellNotice.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Status.Visibility = ShellNotice.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -243,7 +246,8 @@ public partial class Dashboard : UserControl, IDisposable
 
     internal void FocusPanel()
     {
-        if (AccountPage.IsVisible) AccountsBack.Focus();
+        if (BarPage.IsVisible) BarBack.Focus();
+        else if (AccountPage.IsVisible) AccountsBack.Focus();
         else if (SettingsPage.IsVisible) ReturnButton.Focus();
         else if (Editor.IsVisible) SessionInput.Focus();
         else (_compact ? CompactMode : CardsMode).Focus();
@@ -253,13 +257,15 @@ public partial class Dashboard : UserControl, IDisposable
     {
         if (e.Key == Key.Escape)
         {
-            if (AccountPage.IsVisible) BackFromAccounts(this, e);
+            if (BarPage.IsVisible) ShowHome();
+            else if (AccountPage.IsVisible) BackFromAccounts(this, e);
             else if (!Home.IsVisible) ShowHome();
             else if (_expanded.HasValue) { _expanded = null; Present(); ViewChanged?.Invoke(); }
             else Window.GetWindow(this)?.Close();
         }
         else if (e.Key == Key.F5 && Home.IsVisible) RefreshClick(this, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.P) TogglePrivacy(this, e);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.B) BarSetupClick(this, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.OemComma) OpenSettings(this, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.D && Home.IsVisible)
             SetCompact(!_compact);
@@ -273,13 +279,14 @@ public partial class Dashboard : UserControl, IDisposable
         Slash.Visibility = _privacy ? Visibility.Visible : Visibility.Collapsed;
         SavePreferences();
         if (AccountPage.Visibility == Visibility.Visible) RenderAccounts();
+        if (BarPage.Visibility == Visibility.Visible) FillBarOptions();
         Present();
     }
 
     private void OpenSettings(object sender, RoutedEventArgs e)
     {
         if (SettingsPage.Visibility == Visibility.Visible) { ShowHome(); return; }
-        Home.Visibility = Editor.Visibility = AccountPage.Visibility = Visibility.Collapsed;
+        Home.Visibility = Editor.Visibility = AccountPage.Visibility = BarPage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Visible;
         ViewChanged?.Invoke();
         ReturnButton.Focus();
@@ -287,7 +294,7 @@ public partial class Dashboard : UserControl, IDisposable
 
     private void ShowHome()
     {
-        SettingsPage.Visibility = Editor.Visibility = AccountPage.Visibility = Visibility.Collapsed;
+        SettingsPage.Visibility = Editor.Visibility = AccountPage.Visibility = BarPage.Visibility = Visibility.Collapsed;
         Home.Visibility = Visibility.Visible;
         ViewChanged?.Invoke();
         Present();
@@ -385,9 +392,10 @@ public partial class Dashboard : UserControl, IDisposable
         });
     }
 
-    private void EditClick(object sender, RoutedEventArgs e)
+    private void EditClick(object sender, RoutedEventArgs e) => EditManual((Card)((Button)sender).DataContext);
+
+    private void EditManual(Card card)
     {
-        var card = (Card)((Button)sender).DataContext;
         SessionInput.Text = card.Short.Remaining?.ToString("0") ?? "";
         WeeklyInput.Text = card.Weekly.Remaining?.ToString("0") ?? "";
         ValidationError.Visibility = Visibility.Hidden;

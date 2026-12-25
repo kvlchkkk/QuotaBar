@@ -111,7 +111,7 @@ internal sealed class TrayIcon : IDisposable
     }
 }
 
-internal enum TrayAction { None, Show, Refresh, Privacy, Settings, Exit, Account = 100 }
+internal enum TrayAction { None, Show, Refresh, Privacy, Settings, Exit, ToggleBar, BarOptions, Interactive, Account = 100 }
 
 internal static class TrayMenu
 {
@@ -131,6 +131,12 @@ internal static class TrayMenu
             Item(TrayAction.Refresh, T("Обновить", "Refresh"));
             Item(TrayAction.Privacy, T("Скрыть имена", "Hide names"), board.IsPrivate);
             Item(TrayAction.Settings, T("Настройки", "Settings"));
+            Separator();
+            Item(TrayAction.ToggleBar, T("Плавающая полоса", "Floating bar") +
+                (board.BarShortcut?.Letter is char letter ? $"\tCtrl+Alt+{letter}" : ""), board.Bar.Enabled);
+            Item(TrayAction.BarOptions, T("Настроить полосу", "Floating bar settings"));
+            if (board.Bar.PassThrough)
+                Item(TrayAction.Interactive, T("Вернуть клики по полосе", "Enable bar clicks"));
             Separator();
             AppendMenu(menu, 1, 0, T("Аккаунт на значке", "Tray account"));
             if (board.DataContext is BoardModel model)

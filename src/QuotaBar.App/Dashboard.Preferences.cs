@@ -23,6 +23,7 @@ public partial class Dashboard
         _english = p.English;
         _privacy = p.Private;
         _desiredShortcut = p.Shortcut;
+        Bar = p.Bar ?? BarSettings.DefaultFor(p.Shortcut);
         _background = p.Background;
         TrayKey = p.Tray;
         _sort = p.Sort;
@@ -46,7 +47,7 @@ public partial class Dashboard
     {
         if (_restoring || _preferences == null) return;
         _preferences.Save(new(_palette, _english, _compact, _privacy, Pinned, _sort, _reverse,
-            _desiredShortcut, TrayKey, _background));
+            _desiredShortcut, TrayKey, _background, Bar));
         ShowShellStatus();
     }
 

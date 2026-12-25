@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private HwndSource? _source;
     private TrayIcon? _tray;
     private PanelShortcut? _shortcut;
+    internal FloatingBar? Strip { get; private set; }
     private int _taskbarCreated, _slot;
     private bool _quitting, _menu, _attached, _layoutQueued;
     private Point _anchor;
@@ -41,8 +42,9 @@ public partial class MainWindow : Window
         }
         Board.ViewChanged += ResizeBoard;
         Board.ExitRequested += Quit;
-        Board.DataContextChanged += (_, _) => UpdateTray();
-        Board.ClockChanged += () => UpdateTray(Board.Snapshot());
+        Board.DataContextChanged += (_, _) => UpdateSurfaces();
+        Board.ClockChanged += () => UpdateSurfaces(Board.Snapshot());
+        Board.BarChanged += () => UpdateSurfaces(Board.Snapshot());
         Board.DragFinished += RememberPosition;
         DpiChanged += (_, _) => QueueLayout();
         Deactivated += (_, _) =>
@@ -69,6 +71,7 @@ public partial class MainWindow : Window
             _tray = new TrayIcon(_hwnd, TrayIcon.Identity(Environment.ProcessPath!));
             _tray.Availability += TrayAvailable;
             Board.Shortcut = _shortcut = new PanelShortcut(_hwnd);
+            Board.BarShortcut = new PanelShortcut(_hwnd);
             Board.SetDefaultShortcut();
         }
         ResizeBoard();
@@ -110,10 +113,41 @@ public partial class MainWindow : Window
     private void TrayAvailable(bool available)
     {
         Board.SetTrayStatus(available);
+        if (Board.Bar.PassThrough && !available && _shortcut?.Letter == null)
+            Board.ChangeBar(Board.Bar with { PassThrough = false });
         if (ShowInTaskbar == !available) return;
         // Never leave an inaccessible background process if Explorer is unavailable.
         ShowInTaskbar = !available;
         if (!available && !IsVisible && !_quitting) Reveal();
+    }
+
+    private void UpdateSurfaces(BoardModel? snapshot = null)
+    {
+        if (_quitting || _smoke || _tray == null || (snapshot ?? Board.DataContext) is not BoardModel { Cards.Length: > 0 } model) return;
+        UpdateTray(model);
+        if (Strip == null && Board.Bar.Enabled)
+        {
+            Strip = new FloatingBar(_hwnd);
+            Strip.Moved += Board.ChangeBar;
+            Strip.Closed += (_, _) =>
+            {
+                Strip = null;
+                if (!_quitting && Board.Bar.Enabled) Board.ToggleBar();
+            };
+            Strip.SettingsRequested += ShowBarOptions;
+            Strip.CardRequested += key =>
+            {
+                Board.OpenFromBar(key);
+                Reveal();
+            };
+        }
+        Strip?.Update(model, Board.Bar, Board.ActivePalette, Board.IsEnglish);
+    }
+
+    private void ShowBarOptions()
+    {
+        Board.OpenBarOptions();
+        Reveal();
     }
 
     private void UpdateTray(BoardModel? snapshot = null)
@@ -136,6 +170,11 @@ public partial class MainWindow : Window
         }
         else if (message is DisplayChange or SettingChange)
             QueueLayout();
+        else if (message == Native.HotKey && Board.BarShortcut?.Matches(wParam) == true)
+        {
+            handled = true;
+            if (!_menu) Board.ToggleBar();
+        }
         else if (message == Native.HotKey && _shortcut?.Matches(wParam) == true)
         {
             handled = true;
@@ -186,6 +225,9 @@ public partial class MainWindow : Window
                 ShowPanel(true);
                 break;
             case TrayAction.Exit: Quit(); break;
+            case TrayAction.ToggleBar: Board.ToggleBar(); break;
+            case TrayAction.BarOptions: ShowBarOptions(); break;
+            case TrayAction.Interactive: Board.ChangeBar(Board.Bar with { PassThrough = false }); break;
             case >= TrayAction.Account:
                 _slot = command - TrayAction.Account;
                 if (Board.DataContext is BoardModel model && model.Cards.FirstOrDefault(c => c.Slot == _slot) is Card card)
@@ -231,6 +273,7 @@ public partial class MainWindow : Window
             _layoutQueued = false;
             if (_quitting) return;
             UpdateTray();
+            Strip?.ArrangeBar();
             if (_attached && _tray?.Anchor() is Point p) _anchor = p;
             ResizeBoard();
         }, DispatcherPriority.Loaded);
@@ -278,6 +321,8 @@ public partial class MainWindow : Window
             _quitting = true;
             _source?.RemoveHook(Receive);
             _shortcut?.Dispose();
+            Board.BarShortcut?.Dispose();
+            Strip?.Close();
             _tray?.Dispose();
             Board.Dispose();
         }

@@ -129,6 +129,11 @@ public partial class Dashboard
                 var next = await change();
                 await Personal.ManageAsync(next, erase);
                 if (_closed) return;
+                if (Bar.Favorites is { Length: > 0 } favorites)
+                {
+                    var retained = favorites.Where(id => id == next.ClaudeKey || next.Codex.Any(p => p.Key == id)).ToArray();
+                    if (retained.Length != favorites.Length) ChangeBar(Bar with { Favorites = retained });
+                }
                 _expanded = null;
                 if (_editing == null) _editing = next.Codex.Last().Key;
                 else if (Selected == null && _editing != next.ClaudeKey) _editing = next.Codex.FirstOrDefault()?.Key ?? next.ClaudeKey;

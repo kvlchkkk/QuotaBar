@@ -78,6 +78,20 @@ internal static class Native
     internal static extern uint GetDpiForWindow(nint window);
     [DllImport("user32.dll")]
     internal static extern int GetSystemMetricsForDpi(int index, uint dpi);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    internal static extern nint GetStyle(nint window, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    internal static extern nint SetStyle(nint window, int index, nint style);
+    [DllImport("user32.dll")]
+    internal static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")]
+    internal static extern nint GetShellWindow();
+    [DllImport("user32.dll")]
+    internal static extern nint MonitorFromWindow(nint hwnd, uint flags);
+    [DllImport("user32.dll")]
+    internal static extern bool IsIconic(nint hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern int GetClassName(nint hwnd, System.Text.StringBuilder text, int length);
 }
 
 internal sealed class PanelShortcut(nint window) : IDisposable

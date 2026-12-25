@@ -7,7 +7,7 @@ namespace QuotaBar.App;
 
 internal sealed record Preferences(Palette Theme = Palette.Dark, bool English = false, bool Compact = false,
     bool Private = false, bool Pinned = false, SortBy Sort = SortBy.Profile, bool Reverse = false,
-    char? Shortcut = 'Q', Guid? Tray = null, bool Background = false);
+    char? Shortcut = 'Q', Guid? Tray = null, bool Background = false, BarSettings? Bar = null);
 
 internal sealed class PreferenceStore(string folder)
 {
@@ -22,7 +22,7 @@ internal sealed class PreferenceStore(string folder)
             if (!File.Exists(_file)) return;
             var value = JsonSerializer.Deserialize<Preferences>(File.ReadAllBytes(_file));
             if (value == null || !Enum.IsDefined(value.Theme) || !Enum.IsDefined(value.Sort)
-                || value.Shortcut is < 'A' or > 'Z') throw new InvalidDataException();
+                || value.Shortcut is < 'A' or > 'Z' || value.Bar is { Valid: false }) throw new InvalidDataException();
             Current = value;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidDataException)

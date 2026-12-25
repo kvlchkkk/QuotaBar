@@ -1,0 +1,101 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace QuotaBar.App;
+
+public sealed class Segments : Control
+{
+    public static readonly DependencyProperty FractionProperty = DependencyProperty.Register(
+        nameof(Fraction), typeof(double), typeof(Segments), new FrameworkPropertyMetadata(
+            0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    public double Fraction
+    {
+        get => (double)GetValue(FractionProperty);
+        set => SetValue(FractionProperty, value);
+    }
+    protected override void OnRender(DrawingContext dc)
+    {
+        double step = (ActualWidth + 2) / 10;
+        for (int i = 0; i < 10; i++)
+        {
+            var r = new Rect(i * step, 0, Math.Max(0, step - 2), ActualHeight);
+            dc.DrawRoundedRectangle(Background, null, r, 2, 2);
+            r.Width *= Math.Clamp(Fraction * 10 - i, 0, 1);
+            if (r.Width > 0) dc.DrawRoundedRectangle(Foreground, null, r, 2, 2);
+        }
+    }
+}
+
+public partial class BarFace : UserControl
+{
+    internal event Action<Guid>? OpenCard;
+    internal event Action? OpenOptions;
+    private (Palette, bool)? _palette;
+    private BarCell[] _cells = [];
+    private BarSettings? _options;
+    private bool _folded;
+
+    public BarFace() => InitializeComponent();
+
+    private void OptionsClick(object sender, RoutedEventArgs e) => OpenOptions?.Invoke();
+
+    internal void Render(BoardModel model, BarSettings options, Palette palette, bool english, bool folded)
+    {
+        bool appearanceChanged = _palette != (palette, english);
+        if (appearanceChanged)
+        {
+            Appearance.Apply(Resources, palette, english);
+            _palette = (palette, english);
+        }
+        var cells = BarCell.Build(model, options, english);
+        var vertical = options.Vertical;
+        string T(string ru, string en) => english ? en : ru;
+        Options.ToolTip = T("Настроить полосу", "Floating bar settings");
+        AutomationProperties.SetName(Options, (string)Options.ToolTip);
+        Grip.ToolTip = options.Locked ? T("Положение закреплено", "Position locked") : T("Перетащите полосу", "Drag to move");
+        Grip.Cursor = options.Locked ? Cursors.Arrow : Cursors.SizeAll;
+        if (!appearanceChanged && _options?.Vertical == vertical && _options.Mode == options.Mode && _options.Group == options.Group
+            && _folded == folded && _cells.SequenceEqual(cells)) return;
+        _options = options;
+        _cells = cells;
+        _folded = folded;
+        Strip.Orientation = Tiles.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+        Grip.Width = vertical ? double.NaN : 21;
+        Grip.Height = vertical ? 20 : double.NaN;
+        Dots.LayoutTransform = new RotateTransform(vertical ? 90 : 0);
+        Options.Width = vertical ? double.NaN : 31;
+        Options.Height = vertical ? 28 : double.NaN;
+        Grip.Visibility = Tiles.Visibility = folded ? Visibility.Collapsed : Visibility.Visible;
+        Tiles.Children.Clear();
+        if (folded)
+        {
+            Options.Width = 32;
+            Options.Height = 26;
+            UpdateLayout();
+            return;
+        }
+        foreach (var cell in cells)
+        {
+            var button = new Button
+            {
+                Content = cell, ContentTemplate = (DataTemplate)Resources["Tile" + options.Mode],
+                Margin = vertical ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 0),
+                Height = double.NaN, ToolTip = cell.Hint, Focusable = false,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center
+            };
+            button.SetResourceReference(BackgroundProperty, "Surface");
+            AutomationProperties.SetName(button, cell.Hint);
+            button.Click += (_, _) => OpenCard?.Invoke(cell.Profile.Id);
+            Tiles.Children.Add(button);
+        }
+        if (cells.Length == 0) Tiles.Children.Add(new TextBlock
+        {
+            Text = options.Group == BarGroup.Favorites ? T("Выберите избранные", "Choose favorites") : T("Нет профилей", "No profiles"), Margin = new Thickness(8, 5, 10, 5)
+        });
+        // Flush the child layout before measuring the new orientation or folded grip.
+        UpdateLayout();
+    }
+}

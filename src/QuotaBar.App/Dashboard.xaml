@@ -136,6 +136,10 @@
                             <Path x:Name="Slash" Visibility="Collapsed" Data="M0 0 L18 18" StrokeThickness="2" Stroke="{DynamicResource Accent}"/>
                         </Grid>
                     </Button>
+                    <Button x:Name="BarButton" Click="BarSetupClick" AutomationProperties.AcceleratorKey="Ctrl+B" ToolTip="{DynamicResource BarTitle}" AutomationProperties.Name="{DynamicResource BarTitle}">
+                        <Path Stroke="{DynamicResource Muted}" StrokeThickness="1.5" StrokeLineJoin="Round"
+                              Data="M2 3 H16 Q18 3 18 5 V11 Q18 13 16 13 H2 Q0 13 0 11 V5 Q0 3 2 3 Z M5 6 V10 M9 6 V10 M13 6 V10"/>
+                    </Button>
                     <Button x:Name="Setup" Click="OpenSettings" ToolTip="{DynamicResource Settings}" AutomationProperties.Name="{DynamicResource Settings}">
                         <Path Data="{StaticResource GearIcon}" Style="{StaticResource Glyph}" Width="18" Height="18"/>
                     </Button>
@@ -228,6 +232,8 @@
                         <Button x:Name="ReturnButton" Click="BackClick" AutomationProperties.Name="{DynamicResource Back}" Margin="0,0,6,0">
                             <Path Data="{StaticResource BackIcon}" Style="{StaticResource Glyph}"/>
                         </Button>
+                        <Button Click="BarSetupClick" Content="{DynamicResource BarTitle}" DockPanel.Dock="Right" Foreground="{DynamicResource Accent}"
+                                Style="{StaticResource PillButton}"/>
                         <TextBlock Text="{DynamicResource Settings}" Style="{StaticResource Title}"/>
                     </DockPanel>
                     <StackPanel x:Name="LiveOptions" Visibility="Collapsed">
@@ -279,6 +285,79 @@
                         <Button Content="{DynamicResource Back}" Click="BackClick" Style="{StaticResource PillButton}" Height="38"/>
                         <Button Content="{DynamicResource Quit}" Click="QuitClick" Height="38"/>
                     </UniformGrid>
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer Grid.Row="1" x:Name="BarPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Padding="20,2">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <Button x:Name="BarBack" Click="BackClick" AutomationProperties.Name="{DynamicResource Back}" Margin="0,0,6,0">
+                            <Path Data="{StaticResource BackIcon}" Style="{StaticResource Glyph}"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Click="BarResetClick" Content="{DynamicResource BarCenter}" Style="{StaticResource PillButton}"/>
+                        <TextBlock Text="{DynamicResource BarTitle}" Style="{StaticResource Title}"/>
+                    </DockPanel>
+                    <CheckBox x:Name="BarEnabledToggle" Content="{DynamicResource BarEnabled}" Click="BarSwitch" Foreground="{DynamicResource Ink}" Style="{StaticResource OptionSwitch}" Margin="0,2"/>
+                    <TextBlock Text="{DynamicResource BarViewLabel}" FontWeight="SemiBold" Margin="0,10,0,6"/>
+                    <UniformGrid Columns="3">
+                        <RadioButton x:Name="ModeBoth" GroupName="Mode" Content="{DynamicResource BarBoth}" Tag="Both" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="ModeNumbers" GroupName="Mode" Content="{DynamicResource BarNumbers}" Tag="Numbers" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="ModeCompact" GroupName="Mode" Content="{DynamicResource BarCompact}" Tag="Compact" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="ModeSegments" GroupName="Mode" Content="{DynamicResource BarSegments}" Tag="Segments" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="ModeRings" GroupName="Mode" Content="{DynamicResource BarRings}" Tag="Rings" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="ModeReset" GroupName="Mode" Content="{DynamicResource BarReset}" Tag="Reset" Click="BarChoice" Margin="2" Padding="2,0"/>
+                    </UniformGrid>
+                    <UniformGrid Columns="3">
+                        <RadioButton x:Name="PeriodShort" GroupName="Period" Content="{DynamicResource BarShort}" Tag="Short" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="PeriodWeek" GroupName="Period" Content="{DynamicResource BarWeek}" Tag="Week" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="PeriodMinimum" GroupName="Period" Content="{DynamicResource BarMinimum}" Tag="Minimum" Click="BarChoice" Margin="2" Padding="2,0"/>
+                    </UniformGrid>
+                    <TextBlock Text="{DynamicResource BarAccountsLabel}" FontWeight="SemiBold" Margin="0,10,0,6"/>
+                    <UniformGrid Columns="4">
+                        <RadioButton x:Name="GroupAll" GroupName="Group" Content="{DynamicResource BarAll}" Tag="All" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="GroupCodex" GroupName="Group" Content="{DynamicResource BarCodex}" Tag="Codex" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="GroupClaude" GroupName="Group" Content="{DynamicResource BarClaude}" Tag="Claude" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="GroupFavorites" GroupName="Group" Content="{DynamicResource BarFavorites}" Tag="Favorites" Click="BarChoice" Margin="2" Padding="2,0"/>
+                    </UniformGrid>
+                    <WrapPanel x:Name="BarFavoritesPanel" Margin="0,5" Visibility="Collapsed"/>
+                    <TextBlock Text="{DynamicResource BarLayoutLabel}" FontWeight="SemiBold" Margin="0,10,0,6"/>
+                    <UniformGrid Columns="2">
+                        <RadioButton x:Name="DirectionHorizontal" GroupName="Direction" Content="{DynamicResource BarHorizontal}" Tag="Horizontal" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="DirectionVertical" GroupName="Direction" Content="{DynamicResource BarVertical}" Tag="Vertical" Click="BarChoice" Margin="2" Padding="2,0"/>
+                    </UniformGrid>
+                    <UniformGrid Columns="5">
+                        <RadioButton x:Name="EdgeFree" GroupName="Edge" Content="{DynamicResource BarFree}" Tag="Free" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="EdgeTop" GroupName="Edge" Content="{DynamicResource BarTop}" Tag="Top" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="EdgeBottom" GroupName="Edge" Content="{DynamicResource BarBottom}" Tag="Bottom" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="EdgeLeft" GroupName="Edge" Content="{DynamicResource BarLeft}" Tag="Left" Click="BarChoice" Margin="2" Padding="2,0"/>
+                        <RadioButton x:Name="EdgeRight" GroupName="Edge" Content="{DynamicResource BarRight}" Tag="Right" Click="BarChoice" Margin="2" Padding="2,0"/>
+                    </UniformGrid>
+                    <DockPanel Margin="0,9,0,2">
+                        <TextBlock Text="{DynamicResource BarScale}" Width="133"/>
+                        <TextBlock x:Name="BarScaleValue" DockPanel.Dock="Right" Width="48" HorizontalAlignment="Right" TextAlignment="Right" Foreground="{DynamicResource Accent}"/>
+                        <Slider x:Name="BarScaleSlider" Minimum="75" Maximum="125" TickFrequency="5" IsSnapToTickEnabled="True"
+                                ValueChanged="BarSlider" AutomationProperties.Name="{DynamicResource BarScale}"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,9,0,2">
+                        <TextBlock Text="{DynamicResource BarOpacity}" Width="133"/>
+                        <TextBlock x:Name="BarOpacityValue" DockPanel.Dock="Right" Width="48" HorizontalAlignment="Right" TextAlignment="Right" Foreground="{DynamicResource Accent}"/>
+                        <Slider x:Name="BarOpacitySlider" Minimum="35" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                ValueChanged="BarSlider" AutomationProperties.Name="{DynamicResource BarOpacity}"/>
+                    </DockPanel>
+                    <Border Height="1" Margin="0,10,0,4" Background="{DynamicResource Edge}"/>
+                    <CheckBox x:Name="BarTopmostToggle" Content="{DynamicResource BarTopmost}" Click="BarSwitch" Foreground="{DynamicResource Ink}" Style="{StaticResource OptionSwitch}" Margin="0,2"/>
+                    <CheckBox x:Name="BarLockedToggle" Content="{DynamicResource BarLocked}" Click="BarSwitch" Foreground="{DynamicResource Ink}" Style="{StaticResource OptionSwitch}" Margin="0,2"/>
+                    <CheckBox x:Name="BarAutoHideToggle" Content="{DynamicResource BarAutoHide}" Click="BarSwitch" Foreground="{DynamicResource Ink}" Style="{StaticResource OptionSwitch}" Margin="0,2"/>
+                    <CheckBox x:Name="BarFullscreenToggle" Content="{DynamicResource BarFullscreen}" Click="BarSwitch" Foreground="{DynamicResource Ink}" Style="{StaticResource OptionSwitch}" Margin="0,2"/>
+                    <CheckBox x:Name="BarPassToggle" Content="{DynamicResource BarPass}" Click="BarSwitch" Foreground="{DynamicResource Ink}" Style="{StaticResource OptionSwitch}" Margin="0,2"/>
+                    <TextBlock Text="{DynamicResource BarShortcutLabel}" FontWeight="SemiBold" Margin="0,10,0,6"/>
+                    <DockPanel>
+                        <Button x:Name="BarDisable" Click="BarKeyClick" DockPanel.Dock="Right" Content="{DynamicResource Disable}" Padding="10,0"/>
+                        <Button x:Name="BarApply" Click="BarKeyClick" DockPanel.Dock="Right" Content="{DynamicResource Apply}" Style="{StaticResource PillButton}" Margin="10,0"/>
+                        <TextBlock Text="Ctrl + Alt +" Margin="0,0,10,0"/>
+                        <TextBox x:Name="BarKeyInput" MaxLength="1" CharacterCasing="Upper" Width="46" Height="33" Padding="2" FontSize="15"
+                                 HorizontalAlignment="Left" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource BarShortcutLabel}"/>
+                    </DockPanel>
+                    <TextBlock x:Name="BarHint" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,12" AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
             </ScrollViewer>
             <ScrollViewer Grid.Row="1" x:Name="AccountPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Padding="19,2">
