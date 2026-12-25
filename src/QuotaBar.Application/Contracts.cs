@@ -43,7 +43,8 @@ public sealed class ObservationBatch
     public ObservationBatch(Binding source, Origin origin, DateTimeOffset observedAt,
         DateTimeOffset receivedAt, TimeSpan lifetime, IEnumerable<WindowChange> changes)
     {
-        if ((source.Mode == CaptureMode.Manual) != (origin == Origin.Manual))
+        if (source.Mode == CaptureMode.Event ? origin == Origin.Mock :
+            (source.Mode == CaptureMode.Manual) != (origin == Origin.Manual))
             throw new ArgumentException("Source does not support this capture mode.");
         var keys = new HashSet<WindowKey>();
         var items = ImmutableArray.CreateBuilder<Observation>();

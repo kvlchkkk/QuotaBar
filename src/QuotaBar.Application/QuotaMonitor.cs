@@ -37,7 +37,8 @@ public sealed class QuotaMonitor
         var active = Catalog.Bindings.ToDictionary(b => b.Id);
         var windows = records.Where(o => active.TryGetValue(o.BindingId, out var source)
             && source.Generation == o.Generation && source.Pool == o.Pool
-            && (source.Mode == CaptureMode.Manual) == (o.Origin == Origin.Manual))
+            && (source.Mode == CaptureMode.Event ? o.Origin != Origin.Mock :
+                (source.Mode == CaptureMode.Manual) == (o.Origin == Origin.Manual)))
             .ToLookup(o => o.Pool);
         return [.. Catalog.Bindings.GroupBy(b => b.Pool)
             .Select(g => new PoolSnapshot(g.Key, [.. g], [.. windows[g.Key]]))];
@@ -99,13 +100,22 @@ public sealed class QuotaMonitor
         ImmutableArray<WindowChange> changes, CancellationToken cancellation = default)
     {
         var binding = Catalog.Find(bindingId);
-        if (binding.Mode != CaptureMode.Manual)
+        if (binding.Mode == CaptureMode.Pull)
             return new(bindingId, ReadError.Forbidden);
         if (changes.IsDefaultOrEmpty)
             return new(bindingId, ReadError.InvalidData);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime, cancellation);
         return await WriteAsync(binding, Origin.Manual, observedAt, changes, linked.Token)
             .ConfigureAwait(false);
+    }
+
+    public Task<RefreshResult> RecordEventAsync(Guid bindingId, DateTimeOffset observedAt,
+        ImmutableArray<WindowChange> changes)
+    {
+        var binding = Catalog.Find(bindingId);
+        if (binding.Mode != CaptureMode.Event || _store.Dataset != Dataset.Personal)
+            return Task.FromResult(new RefreshResult(bindingId, ReadError.Forbidden));
+        return WriteAsync(binding, Origin.Provider, observedAt, changes, _lifetime);
     }
 
     private async Task<RefreshResult> WriteAsync(Binding source, Origin origin,

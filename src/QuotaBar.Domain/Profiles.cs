@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace QuotaBar.Domain;
 
-public enum CaptureMode { Pull, Manual }
+public enum CaptureMode { Pull, Manual, Event }
 public enum Dataset { Demo, Personal }
 public enum Origin { Mock = 0, Provider = 1, Manual = 2 }
 

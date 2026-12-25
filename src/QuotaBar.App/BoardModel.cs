@@ -15,7 +15,7 @@ public sealed record Meter(string Label, decimal? Remaining, string Text, string
 
 public sealed record Card(Guid Id, int Slot, string Service, string Alias, bool Manual, string Note,
     Meter Short, Meter Weekly, string TimeLabel, bool Expanded, string Source, string AccessibleName,
-    bool Live = false);
+    bool Live = false, bool ClaudeLinked = false);
 
 public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdown, string Reset, double Fraction,
     string LastRead)
@@ -53,7 +53,9 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
         Card Create(PoolSnapshot pool, int i)
         {
             var binding = pool.Sources[0];
-            bool manual = binding.Mode == CaptureMode.Manual;
+            bool manual = binding.Mode != CaptureMode.Pull; // The pencil remains available in event mode.
+            bool linked = binding.Mode == CaptureMode.Event;
+            bool automatic = linked && pool.Windows.Any(w => w.Origin == Origin.Provider);
             var service = manual ? "Claude" : "Codex";
             int number = live == null ? (i > 3 ? i : i + 1) : Array.FindIndex(live.Profiles.Codex, p => p.Key == binding.Id) + 1;
             var alias = privacy ? (manual ? "CL1" : $"C{number}") :
@@ -67,7 +69,8 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
                     _ => T("Резервный", "Reserve")
                 };
             var result = live?.Results.GetValueOrDefault(binding.Id);
-            var error = result?.Error ?? ReadError.None;
+            var error = linked && live != null && (automatic || pool.Windows.IsEmpty)
+                ? live.ClaudeError : result?.Error ?? ReadError.None;
             if (error is ReadError.IdentityMismatch or ReadError.SignInRequired or ReadError.Forbidden)
                 pool = pool with { Windows = [] };
             var a = Read(pool, Demo.Short, T("5 часов", "5 hours"));
@@ -91,23 +94,25 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
             {
                 Freshness.Stale => T("Устарело", "Stale"),
                 _ when pool.Windows.Any(w => w.StateAt(now) == Freshness.AwaitingConfirmation) => T("Ждём данных", "Pending"),
+                null when linked => T("Ждём ответа", "Waiting"),
                 null when live != null && !manual => T("Проверка…", "Checking…"),
                 null when !manual => T("Нет связи", "Offline"),
                 null => T("Нет данных", "No data"),
                 _ when live != null && pool.Windows.Any(w => w.Change.UsageAllowed == false) => T("Ограничено", "Restricted"),
                 _ when live != null && (a.Remaining == null || b.Remaining == null) => T("Частично", "Partial"),
+                _ when automatic => T("Авто", "Auto"),
                 _ when live != null && manual => T("Вручную", "Manual"),
                 _ => a.Remaining == 0 || b.Remaining == 0 ? T("Исчерпан", "Depleted") : ""
             };
             var time = observed?.ObservedAt.ToLocalTime().ToString(live == null ? "HH:mm" : "d MMM HH:mm", culture);
-            var source = manual ? T("Ручной ввод", "Manual entry") : live == null ? T("Демоданные", "Demo data")
+            var source = automatic || (linked && observed == null) ? "Claude Code" : manual ? T("Ручной ввод", "Manual entry") : live == null ? T("Демоданные", "Demo data")
                 : (error != ReadError.None || result == null) && time != null ? T("Кэш", "Cache") : "Codex CLI";
             if (time != null) source += " · " + time;
             if (result?.RetryAfter is { } retry && retry > now)
                 source += T(" · Повтор после ", " · Retry after ") + retry.ToLocalTime().ToString("HH:mm");
             return new(binding.Id, i, service, alias, manual, note, a, b,
                 note.Length > 0 ? note : a.Until, binding.Id == expanded, source,
-                $"{service}, {alias}, {a.Label} {a.Text}, {b.Label} {b.Text}, {note}", live != null);
+                $"{service}, {alias}, {a.Label} {a.Text}, {b.Label} {b.Text}, {note}", live != null, linked);
         }
 
         var rows = session.Pools.Select(Create).Where(c => live == null ||

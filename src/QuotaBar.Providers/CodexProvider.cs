@@ -6,7 +6,8 @@ namespace QuotaBar.Providers;
 
 public sealed record CodexProfile(Guid Key, string Alias, string Home, string Stamp,
     bool Hidden = false, bool Archived = false, string? AccountTag = null);
-public sealed record LocalProfiles(CodexProfile[] Codex, Guid ClaudeKey, string ClaudeAlias)
+public sealed record LocalProfiles(CodexProfile[] Codex, Guid ClaudeKey, string ClaudeAlias,
+    string? ClaudeOwner = null, Guid? ClaudeLink = null)
 {
     public int ActiveCount => Codex.Count(p => !p.Archived);
     public static bool ValidName(string? name) => !string.IsNullOrWhiteSpace(name)
@@ -14,7 +15,8 @@ public sealed record LocalProfiles(CodexProfile[] Codex, Guid ClaudeKey, string 
 
     public Catalog Catalog()
     {
-        if (Codex is not { Length: <= 4 } || !ValidName(ClaudeAlias)
+        if (ClaudeLink == Guid.Empty || ClaudeLink != null && ClaudeOwner is not { Length: 64 } ||
+            Codex is not { Length: <= 4 } || !ValidName(ClaudeAlias)
             || Codex.Any(p => p == null || !ValidName(p.Alias) || p.Key == Guid.Empty
             || !Path.IsPathFullyQualified(p.Home) || p.Stamp is not { Length: 64 }) ||
             Codex.Select(p => p.Key).Append(ClaudeKey).Distinct().Count() != Codex.Length + 1 ||
@@ -27,7 +29,7 @@ public sealed record LocalProfiles(CodexProfile[] Codex, Guid ClaudeKey, string 
             .Append(new(ClaudeKey, ClaudeAlias)).ToArray();
         return new Catalog(accounts, accounts.Select(a => a.Id == ClaudeKey
             ? new Binding(a.Id, 1, a.Id, "claude", new PoolKey("anthropic", a.Id, a.Id, "plan"),
-                CaptureMode.Manual, new Uri("https://claude.ai/settings/usage"))
+                ClaudeLink == null ? CaptureMode.Manual : CaptureMode.Event, new Uri("https://claude.ai/settings/usage"))
             : new Binding(a.Id, 1, a.Id, "codex", new PoolKey("openai", a.Id, a.Id, "plan"), CaptureMode.Pull)));
     }
 

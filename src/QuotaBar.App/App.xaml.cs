@@ -10,6 +10,16 @@ public partial class App : System.Windows.Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--claude-status", var id])
+        {
+            try
+            {
+                if (Guid.TryParseExact(id, "N", out var link)) await ClaudeBridge.CaptureAsync(link);
+                Shutdown(0);
+            }
+            catch (Exception) { Shutdown(2); }
+            return;
+        }
         if (e.Args is ["--connect", var request])
         {
             try { await PersonalFiles.ConnectAsync(request); Shutdown(0); }

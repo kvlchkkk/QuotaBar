@@ -198,6 +198,11 @@ public partial class Dashboard : UserControl, IDisposable
     private void Tick(object? sender, EventArgs args)
     {
         if (_busy || _closed) return;
+        if (_session is LiveSession { ClaudeDue: true } linked && !ManagingAccounts && !_storageFault)
+        {
+            _ = RunAsync(linked.ImportClaudeAsync);
+            return;
+        }
         if (_background && _session is LiveSession { BackgroundDue: true } && ActiveRecently() &&
             AccountPage.Visibility != Visibility.Visible && !PickingDirectory)
         {

@@ -85,6 +85,36 @@ internal sealed class LiveSession : IBoardSession
     private string ProfileFile => Path.Combine(DirectoryPath, "profiles.local.json");
     internal CancellationToken Lifetime => _stop.Token;
     private DateTimeOffset? _attempt;
+    private DateTimeOffset? _checkedClaude;
+    private DateTimeOffset? _lastEvent;
+    internal ReadError ClaudeError { get; private set; }
+    internal Func<Guid, CancellationToken, Task<string?>> ClaudeIdentity { get; init; } = ClaudeBridge.IdentityAsync;
+    private bool VerifyDue => _checkedClaude == null || Now < _checkedClaude || Now - _checkedClaude >= TimeSpan.FromMinutes(5);
+    internal bool ClaudeDue => Profiles.ClaudeLink is Guid link && (VerifyDue ||
+        (ClaudeError == ReadError.None && ClaudeBridge.Read(DirectoryPath) is { } e && e.Link == link &&
+         e.At <= Now && (_lastEvent == null || e.At > _lastEvent)));
+
+    internal async Task ImportClaudeAsync()
+    {
+        if (Profiles.ClaudeLink is not Guid link) return;
+        if (VerifyDue)
+        {
+            var owner = await ClaudeIdentity(Profiles.ClaudeKey, Lifetime);
+            ClaudeError = owner == null ? ReadError.SignInRequired :
+                owner != Profiles.ClaudeOwner ? ReadError.IdentityMismatch : ReadError.None;
+            _checkedClaude = Now;
+        }
+        if (ClaudeError != ReadError.None) return;
+        var item = ClaudeBridge.Read(DirectoryPath);
+        if (item == null || item.Link != link || item.At > Now || item.At <= _lastEvent) return;
+        var data = item.Limits;
+        var result = await _monitor.RecordEventAsync(Profiles.ClaudeKey, item.At,
+            [ClaudeLimits.Change(Demo.Short, data.Short), ClaudeLimits.Change(Demo.Weekly, data.Weekly)]);
+        if (result.Error != ReadError.None) { ClaudeError = result.Error; return; }
+        _lastEvent = item.At;
+        if (result.Written > 0) Pools = await _monitor.SnapshotAsync(Lifetime);
+    }
+
     private bool _disposed;
     internal Catalog Catalog => _monitor.Catalog;
     internal IReadOnlyDictionary<Guid, RefreshResult> Results { get; private set; } = new Dictionary<Guid, RefreshResult>();
@@ -118,7 +148,8 @@ internal sealed class LiveSession : IBoardSession
 
     internal async Task ManageAsync(LocalProfiles next, bool eraseHistory = false)
     {
-        if (Reading || next.ClaudeKey != Profiles.ClaudeKey) throw new InvalidOperationException();
+        if (Reading || next.ClaudeKey != Profiles.ClaudeKey ||
+            (Profiles.ClaudeOwner != null && Profiles.ClaudeOwner != next.ClaudeOwner)) throw new InvalidOperationException();
         var catalog = next.Catalog();
         var removed = Profiles.Codex.SingleOrDefault(p => next.Codex.All(n => n.Key != p.Key));
         if (Profiles.Codex.Any(p => next.Codex.Any(n => n.Key == p.Key && n.Stamp != p.Stamp)))
@@ -146,6 +177,11 @@ internal sealed class LiveSession : IBoardSession
         }
         if (next.Codex.Any(n => !n.Archived && Profiles.Codex.All(p => p.Key != n.Key || p.Archived)))
             _attempt = null;
+        if (Profiles.ClaudeLink != next.ClaudeLink)
+        {
+            _lastEvent = _checkedClaude = null;
+            ClaudeError = ReadError.None;
+        }
         Profiles = next;
         _monitor = monitor;
         _codex = source as CodexProvider;
@@ -162,10 +198,12 @@ internal sealed class LiveSession : IBoardSession
         Pools = await _monitor.SnapshotAsync(_stop.Token);
         var readings = Pools.Take(Profiles.ActiveCount).Select(p => p.Windows.FirstOrDefault()?.ObservedAt).ToArray();
         LastRefresh = readings.Max();
+        await ImportClaudeAsync();
     }
 
     public async Task RefreshAsync()
     {
+        if (!Reading && ClaudeDue) await ImportClaudeAsync();
         if (Reading || WaitSeconds > 0 || Profiles.ActiveCount == 0) return;
         Reading = true;
         _attempt = Now;
@@ -185,7 +223,7 @@ internal sealed class LiveSession : IBoardSession
 
     public async Task SetManualAsync(int session, int weekly)
     {
-        var binding = Catalog.Bindings.Single(b => b.Mode == CaptureMode.Manual);
+        var binding = Catalog.Bindings.Single(b => b.Id == Profiles.ClaudeKey);
         var result = await _monitor.RecordManualAsync(binding.Id, Now,
             [new(Demo.Short, new(Remaining: session)), new(Demo.Weekly, new(Remaining: weekly))], _stop.Token);
         if (result.Error != ReadError.None) throw new InvalidOperationException("Manual entry failed.");

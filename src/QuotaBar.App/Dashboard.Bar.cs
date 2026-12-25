@@ -28,9 +28,10 @@ public partial class Dashboard
     internal void OpenFromBar(Guid key)
     {
         if (Snapshot()?.Cards.FirstOrDefault(c => c.Id == key) is not Card card) return;
-        _expanded = card.Manual ? null : key;
+        bool edit = card.Manual && !card.ClaudeLinked;
+        _expanded = edit ? null : key;
         ShowHome();
-        if (card.Manual) EditManual(card);
+        if (edit) EditManual(card);
         else FocusCard(key);
     }
 

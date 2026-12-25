@@ -392,6 +392,8 @@
                                     <Button x:Name="HideAccount" Click="ChangeState"/>
                                     <Button x:Name="ArchiveAccount" Click="ChangeState"/>
                                 </UniformGrid>
+                                <Button x:Name="ClaudeConnect" Visibility="Collapsed" Click="ToggleClaude"
+                                        Margin="0,8,0,0" Height="36" Foreground="{DynamicResource Accent}"/>
                                 <DockPanel x:Name="ConnectionActions" Margin="0,7,0,0">
                                     <Button x:Name="RemoveProfile" Click="AskRemove" DockPanel.Dock="Right" Padding="10,0"
                                             Content="{DynamicResource Remove}" Foreground="{DynamicResource Bad}"/>

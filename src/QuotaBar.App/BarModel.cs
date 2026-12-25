@@ -49,8 +49,8 @@ internal sealed record BarCell(Card Profile, Meter Main, string Label, string Ti
             string hint = $"{c.Service} · {c.Alias}\n{c.Short.Label}   {c.Short.Text}   ·   {c.Short.Date}\n" +
                 $"{c.Weekly.Label}   {c.Weekly.Text}   ·   {c.Weekly.Date}\n{c.Source}";
             if (c.Note.Length > 0) hint += " · " + c.Note;
-            if (c.Manual) hint += T("\nНажмите для ручного ввода", "\nClick for manual entry");
-            var detail = next?.Until ?? (c.Manual ? T("Вручную", "Manual") : "—");
+            if (c.Manual && !c.ClaudeLinked) hint += T("\nНажмите для ручного ввода", "\nClick for manual entry");
+            var detail = next?.Until ?? (c.ClaudeLinked ? c.Note : c.Manual ? T("Вручную", "Manual") : "—");
             return new BarCell(c, main, label, c.Alias, detail, hint);
         }).ToArray();
     }
