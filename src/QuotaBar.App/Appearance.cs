@@ -102,6 +102,8 @@ internal static class Appearance
         ("Manage", "Управление аккаунтами", "Manage accounts"), ("ManageTitle", "Аккаунты", "Accounts"),
         ("AddCodex", "+ Добавить Codex", "+ Add Codex"), ("NameLabel", "Название", "Name"),
         ("Startup", "Запускать в трее при входе в Windows", "Start in tray at Windows sign-in"),
+        ("AutoUpdate", "Обновлять QuotaBar автоматически", "Update QuotaBar automatically"),
+        ("CheckUpdate", "Проверить обновления", "Check for updates"),
         ("BackgroundLabel", "Обновлять лимиты в фоне", "Refresh limits in background"),
         ("EveryMinute", "Каждую минуту", "Every minute"), ("EveryFive", "5 минут", "5 minutes"), ("EveryQuarter", "15 минут", "15 minutes"),
         ("Down", "Переместить ниже", "Move down"), ("Up", "Переместить выше", "Move up"),

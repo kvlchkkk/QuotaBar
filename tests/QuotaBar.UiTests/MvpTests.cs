@@ -42,6 +42,22 @@ public sealed class MvpTests : IDisposable
     }
 
     [Fact]
+    public void UpdatesDefaultOnForLegacySettingsAndRespectOptOut()
+    {
+        var path = Path.Combine(_folder.FullName, "settings.local.json");
+        File.WriteAllText(path, """{"Background":false,"RefreshMinutes":5}""");
+        var store = new PreferenceStore(_folder.FullName);
+        store.Load();
+        Assert.True(store.Current.AutoUpdate);
+        store.Save(store.Current with { AutoUpdate = false });
+        var reopened = new PreferenceStore(_folder.FullName);
+        reopened.Load();
+        Assert.False(reopened.Current.AutoUpdate);
+        Assert.Equal(5, reopened.Current.RefreshMinutes);
+        Assert.Equal(TimeSpan.FromHours(6), Dashboard.CheckInterval);
+    }
+
+    [Fact]
     public void SettingsRoundTripAndCorruptionNeverOverwritesFile()
     {
         var expected = new Preferences(Palette.Oled, true, true, true, true, SortBy.Reset, true, null, Guid.NewGuid(), true);

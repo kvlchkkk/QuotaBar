@@ -1,0 +1,12 @@
+QuotaBar is licensed under the MIT License (see ../LICENSE).
+Dependencies retain their own licenses.
+
+Velopack 1.2.161 - Copyright (c) Velopack Ltd. MIT (terms in ../LICENSE).
+https://github.com/velopack/velopack
+Microsoft.Data.Sqlite - Copyright (c) .NET Foundation and Contributors.
+MIT (terms in ../LICENSE). https://github.com/dotnet/efcore
+SQLitePCLRaw - Copyright 2014-2024 SourceGear, LLC.
+Apache License 2.0 (Apache-2.0.txt). https://github.com/ericsink/SQLitePCL.raw
+SQLite is in the public domain. https://sqlite.org/copyright.html
+.NET and Windows Desktop Runtime - see the accompanying runtime LICENSE
+and THIRD-PARTY-NOTICES files in the release package.

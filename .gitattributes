@@ -1,4 +1,8 @@
 *.md text eol=lf
+*.yml text eol=lf
+LICENSE text eol=lf
+licenses/*.txt text eol=lf
+dotnet-tools.json text eol=lf
 *.py text eol=lf
 *.ps1 text eol=lf
 docs/START.txt text eol=lf

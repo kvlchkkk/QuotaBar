@@ -98,6 +98,11 @@
           "SQLitePCLRaw.core": "2.1.14"
         }
       },
+      "Velopack": {
+        "type": "Transitive",
+        "resolved": "1.2.161",
+        "contentHash": "OpHNacIumnkhaaX3ZlQ/TCR4YPOJvud2/PAOoWb6o+mIrLwIVA275I5wAgt4q/1O2VrJeDwR1qFQyqzG4lUArg=="
+      },
       "xunit.abstractions": {
         "type": "Transitive",
         "resolved": "2.0.3",
@@ -142,7 +147,8 @@
         "type": "Project",
         "dependencies": {
           "QuotaBar.Providers": "[1.0.0, )",
-          "QuotaBar.Storage": "[1.0.0, )"
+          "QuotaBar.Storage": "[1.0.0, )",
+          "Velopack": "[1.2.161, )"
         }
       },
       "quotabar.application": {

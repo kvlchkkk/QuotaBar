@@ -4,6 +4,16 @@ namespace QuotaBar.App;
 
 public partial class App : System.Windows.Application
 {
+    [STAThread]
+    public static void Main()
+    {
+        // Hooks must run before WPF, IPC, profile access or single-instance checks.
+        Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        var app = new App();
+        app.InitializeComponent();
+        app.Run();
+    }
+
     private EventWaitHandle? _activate;
     private RegisteredWaitHandle? _listener;
 

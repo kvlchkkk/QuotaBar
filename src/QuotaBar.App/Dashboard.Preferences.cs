@@ -26,6 +26,7 @@ public partial class Dashboard
         _desiredShortcut = p.Shortcut;
         Bar = p.Bar ?? BarSettings.DefaultFor(p.Shortcut);
         _background = p.Background;
+        UpdateToggle.IsChecked = p.AutoUpdate;
         TrayKey = p.Tray;
         _sort = p.Sort;
         _reverse = p.Reverse;
@@ -51,7 +52,7 @@ public partial class Dashboard
     {
         if (_restoring || _preferences == null) return;
         _preferences.Save(new(_palette, _english, _compact, _privacy, Pinned, _sort, _reverse,
-            _desiredShortcut, TrayKey, _background, Bar, _minutes));
+            _desiredShortcut, TrayKey, _background, Bar, _minutes, UpdateToggle.IsChecked == true));
         ShowShellStatus();
     }
 

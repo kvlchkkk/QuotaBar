@@ -6,11 +6,16 @@
     <AssemblyName>QuotaBar</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/QuotaBar.ico</ApplicationIcon>
-    <Version>0.9.6</Version>
+    <Version>0.9.7</Version>
+    <StartupObject>QuotaBar.App.App</StartupObject>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="QuotaBar.UiTests"/>
+    <InternalsVisibleTo Include="QuotaBar.UiTests" />
     <ProjectReference Include="../QuotaBar.Storage/QuotaBar.Storage.csproj" />
     <ProjectReference Include="../QuotaBar.Providers/QuotaBar.Providers.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 </Project>

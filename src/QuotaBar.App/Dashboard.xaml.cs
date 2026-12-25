@@ -432,6 +432,7 @@ public partial class Dashboard : UserControl, IDisposable
     public void Dispose()
     {
         _closed = true;
+        StopUpdates();
         _timer.Stop();
         _timer.Tick -= Tick;
         if (_session is LiveSession live) live.Cancel();

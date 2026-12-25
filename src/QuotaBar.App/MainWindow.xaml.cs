@@ -122,7 +122,11 @@ public partial class MainWindow : Window
             ShowActivated = true;
         }
         if (IsVisible) Board.FocusPanel();
-        if (_live != null) await Board.RefreshLiveAsync();
+        if (_live != null)
+        {
+            await Board.RefreshLiveAsync();
+            if (!_quitting) Board.StartUpdates(() => !IsVisible && !_menu && !_quitting && TrayReady, Quit);
+        }
     }
 
     private void TrayAvailable(bool available)
