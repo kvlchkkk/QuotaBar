@@ -37,12 +37,26 @@ public partial class BarFace : UserControl
     private BarCell[] _cells = [];
     private BarSettings? _options;
     private bool _folded;
+    private BarView _view;
+    private readonly Size?[] _sizes = new Size?[Enum.GetValues<BarView>().Length];
+
+    // Natural size of the rendered view, remembered until the content changes.
+    internal Size? Known(BarView view) => _sizes[(int)view];
+    internal Size MeasureNatural()
+    {
+        LayoutTransform = Transform.Identity;
+        UpdateLayout();
+        Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        _sizes[(int)_view] = DesiredSize;
+        return DesiredSize;
+    }
 
     public BarFace() => InitializeComponent();
 
     private void OptionsClick(object sender, RoutedEventArgs e) => OpenOptions?.Invoke();
 
-    internal void Render(BoardModel model, BarSettings options, Palette palette, bool english, bool folded)
+    internal void Render(BoardModel model, BarSettings options, Palette palette, bool english, bool folded,
+        BarView view = BarView.Full)
     {
         bool appearanceChanged = _palette != (palette, english);
         if (appearanceChanged)
@@ -57,8 +71,11 @@ public partial class BarFace : UserControl
         AutomationProperties.SetName(Options, (string)Options.ToolTip);
         Grip.ToolTip = options.FixedPosition ? T("Положение закреплено", "Position locked") : T("Перетащите полосу", "Drag to move");
         Grip.Cursor = options.FixedPosition ? Cursors.Arrow : Cursors.SizeAll;
-        if (!appearanceChanged && _options?.Vertical == options.Vertical && _options.Docked == options.Docked && _options.FixedPosition == options.FixedPosition && _options.Mode == options.Mode && _options.Group == options.Group
-            && _folded == folded && _cells.SequenceEqual(cells)) return;
+        bool same = !appearanceChanged && _options?.Vertical == options.Vertical && _options.Docked == options.Docked && _options.FixedPosition == options.FixedPosition && _options.Mode == options.Mode && _options.Group == options.Group
+            && _folded == folded && _cells.SequenceEqual(cells);
+        if (same && _view == view) return;
+        if (!same) Array.Clear(_sizes);
+        _view = view;
         _options = options;
         _cells = cells;
         _folded = folded;
@@ -81,14 +98,20 @@ public partial class BarFace : UserControl
             UpdateLayout();
             return;
         }
-        var template = options.Docked && options.Mode == BarMode.Both ? "TileTaskbar" : "Tile" + options.Mode;
+        var template = options.Docked && options.Mode == BarMode.Both ? view switch
+        {
+            BarView.Times => "TileTimes",
+            BarView.Percents => "TilePercents",
+            BarView.Rings => "TileMark",
+            _ => "TileTaskbar"
+        } : "Tile" + options.Mode;
         foreach (var cell in cells)
         {
             var button = new Button
             {
                 Content = cell, ContentTemplate = (DataTemplate)Resources[template],
                 Margin = vertical ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 0),
-                Height = double.NaN, ToolTip = cell.Hint, Focusable = false,
+                Height = double.NaN, ToolTip = (options.Docked && view != BarView.Full ? cell.Title + "\n" : "") + cell.Hint, Focusable = false,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center
             };
             button.SetResourceReference(BackgroundProperty, "Surface");

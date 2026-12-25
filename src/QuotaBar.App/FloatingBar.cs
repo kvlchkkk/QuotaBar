@@ -25,6 +25,12 @@ internal sealed class FloatingBar : Window
     private Point _grab;
     private Bounds _normal;
     private TaskbarDock _dock;
+    private Bounds[]? _icons;
+    private nint _iconsOwner;
+    private long _iconsAt;
+    private bool _scanning;
+    internal BarView View { get; private set; }
+    internal Func<nint, Bounds[]?> FindIcons { get; init; } = TaskbarIcons.Scan;
     internal Func<nint, Bounds, double, TaskbarDock> FindDock { get; init; } = TaskbarDock.Locate;
 
     private nint TargetMonitor() => MonitorFromPoint(new Point(_settings.X ?? 0, _settings.Y ?? 0), 2);
@@ -125,20 +131,40 @@ internal sealed class FloatingBar : Window
             bool onTaskbar = _dock.Handle != 0;
             var area = onTaskbar ? _dock.Area : info.Work;
             int pad = onTaskbar ? DockPadding : (int)Math.Round(6 * dpi);
-            double scale = _settings.Scale / 100d;
-            _face.Render(_data, _settings, _palette, _english, _folded);
-            _face.LayoutTransform = Transform.Identity;
-            _face.UpdateLayout();
-            _face.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Size size = _face.DesiredSize;
-            if (size.Width <= 0 || size.Height <= 0) return;
-            scale = Math.Max(.05, Math.Min(scale, Math.Min(
-                (area.Right - area.Left - 2 * pad) / (size.Width * dpi),
-                (area.Bottom - area.Top - 2 * pad) / (size.Height * dpi))));
+            bool avoid = onTaskbar && !_folded && _icons != null && _iconsOwner == _dock.Handle;
+            bool adaptive = avoid && _settings.Mode == BarMode.Both;
+            void Draw(BarView view) => _face.Render(_data, _settings, _palette, _english, _folded, view);
+            (double Scale, int Width, int Height) Size(BarView view)
+            {
+                if (_face.Known(view) is not Size natural)
+                {
+                    Draw(view);
+                    natural = _face.MeasureNatural();
+                }
+                if (natural.Width <= 0 || natural.Height <= 0) return default;
+                double fit = Math.Max(.05, Math.Min(_settings.Scale / 100d, Math.Min(
+                    (area.Right - area.Left - 2 * pad) / (natural.Width * dpi),
+                    (area.Bottom - area.Top - 2 * pad) / (natural.Height * dpi))));
+                return (fit, (int)Math.Ceiling(natural.Width * fit * dpi), (int)Math.Ceiling(natural.Height * fit * dpi));
+            }
+            if (!adaptive) View = BarView.Full;
+            Draw(View); // Drops remembered sizes if the content has changed.
+            var slot = area;
+            if (avoid)
+            {
+                var views = adaptive ? Enum.GetValues<BarView>() : [BarView.Full];
+                var choice = TaskbarIcons.Choose(area, TaskbarIcons.Gaps(area, _icons!), _settings.TaskbarPosition!.Value,
+                    [.. views.Select(v => Size(v).Width)], pad);
+                View = views[choice.View];
+                slot = choice.Area;
+            }
+            var (scale, width, height) = Size(View);
+            if (width <= 0) return;
+            Draw(View);
             _face.LayoutTransform = new ScaleTransform(scale, scale);
-            int width = (int)Math.Ceiling(size.Width * scale * dpi);
-            int height = (int)Math.Ceiling(size.Height * scale * dpi);
-            var r = onTaskbar ? TaskbarDock.Fit(area, _settings.TaskbarPosition!.Value, width, height, pad)
+            var r = onTaskbar ? BarPlacement.Fit(slot, new(Edge: BarEdge.Free,
+                    X: TaskbarDock.Fit(area, _settings.TaskbarPosition!.Value, width, height, pad).Left,
+                    Y: area.Top + (area.Bottom - area.Top - height) / 2), width, height, pad)
                 : BarPlacement.Fit(area, _settings.Docked ? _settings with { Edge = BarEdge.Bottom } : _settings,
                     width, height, pad);
             if (!_folded) _normal = r;
@@ -184,6 +210,8 @@ internal sealed class FloatingBar : Window
         }
         if (_dock.Handle != 0 && _dock.Above(_window))
             SetWindowPos(_window, -1, 0, 0, 0, 0, 0x53);
+        if (_dock.Handle != 0 && (_iconsOwner != _dock.Handle || Environment.TickCount64 - _iconsAt >= 4000))
+            _ = RefreshIconsAsync();
         if (_editing || !_settings.AutoHide || _settings.PassThrough || _folded) return;
         if (IsMouseOver) _lastHover = Environment.TickCount64;
         else if (Environment.TickCount64 - _lastHover >= 3000)
@@ -191,6 +219,25 @@ internal sealed class FloatingBar : Window
             _folded = true;
             ArrangeBar();
         }
+    }
+
+    // Explorer answers from its own UI thread, so never wait for it here.
+    internal async Task RefreshIconsAsync()
+    {
+        var owner = _dock.Handle;
+        if (_scanning || _closed || owner == 0) return;
+        _scanning = true;
+        try
+        {
+            var icons = await Task.Run(() => FindIcons(owner));
+            _iconsAt = Environment.TickCount64;
+            if (_closed || _moving || owner != _dock.Handle) return;
+            bool same = _iconsOwner == owner && (icons == null ? _icons == null : _icons?.SequenceEqual(icons) == true);
+            _icons = icons;
+            _iconsOwner = owner;
+            if (!same) ArrangeBar();
+        }
+        finally { _scanning = false; }
     }
 
     private bool FullscreenOnMonitor()

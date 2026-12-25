@@ -93,6 +93,62 @@ public sealed class FloatingBarTests
         Assert.True(new TaskbarDock(1, TaskbarDock.Available(monitor, taskbar, null, dpi)).Hidden);
     }
 
+    [Theory]
+    [InlineData(1.0, 3440, 1249, 2192, 0, 0)]    // Ultrawide: everything fits on the left.
+    [InlineData(1.5, 1920, 700, 1220, 0, 2)]     // Laptop, centered icons: percentages only.
+    [InlineData(1.25, 1920, 0, 660, 0, 1)]       // Left aligned icons: moves behind them.
+    [InlineData(1.0, 1920, 200, 1500, 100, 3)]   // Crowded taskbar: rings only.
+    public void ViewShrinksToTheNearestFreeGap(double dpi, int width, int iconStart, int iconEnd, int position, int expected)
+    {
+        int height = (int)(48 * dpi), tray = width - (int)(200 * dpi), pad = (int)Math.Round(2 * dpi);
+        if (expected == 3) tray = iconEnd + 240;
+        var area = new Native.Bounds { Top = 1000, Right = tray, Bottom = 1000 + height };
+        var icons = new[] { area with { Left = iconStart, Right = iconEnd }, area with { Left = tray, Right = width } };
+        int[] widths = [.. new[] { 845, 560, 400, 210 }.Select(w => (int)(w * dpi))];
+        var (view, slot) = TaskbarIcons.Choose(area, TaskbarIcons.Gaps(area, icons), position, widths, pad);
+        Assert.Equal(expected, view);
+        Assert.True(slot.Right - slot.Left >= widths[view] + 2 * pad);
+        Assert.All(icons, i => Assert.True(slot.Right <= i.Left || slot.Left >= i.Right));
+        var full = TaskbarIcons.Choose(area, TaskbarIcons.Gaps(area, [area]), position, widths, pad);
+        Assert.Equal((3, area), full);
+    }
+
+    [Fact]
+    public Task TaskbarBarAvoidsIconsAndReturnsToFullView() => PrototypeTests.RunSta(async () =>
+    {
+        using var session = new DemoSession(Scenario.Standard, new LiveSessionTests.Clock());
+        await session.InitializeAsync();
+        var board = BoardModel.Build(session, false, false);
+        var area = new Native.Bounds { Left = 0, Top = 652, Right = 1200, Bottom = 700 };
+        Native.Bounds[]? icons = null;
+        var bar = new FloatingBar(0) { FindDock = (_, _, _) => new(1, area), FindIcons = _ => icons };
+        try
+        {
+            bar.Update(board, new BarSettings(HideFullscreen: false, TaskbarPosition: 0), Palette.Dark, false);
+            var sizes = new List<int>();
+            foreach (var (free, view) in new[] { (1000, BarView.Full), (640, BarView.Times), (430, BarView.Percents), (260, BarView.Rings) })
+            {
+                icons = [area with { Left = free, Right = 1190 }];
+                while (bar.View != view || bar.VisibleBounds!.Value.Right > free)
+                {
+                    await bar.RefreshIconsAsync();
+                    await Task.Delay(20);
+                    if (sizes.Count > 200) break;
+                    sizes.Add(0);
+                }
+                sizes.Clear();
+                Assert.Equal(view, bar.View);
+                Assert.InRange(bar.VisibleBounds!.Value.Right, 100, free);
+            }
+            icons = null; // Explorer stopped answering.
+            await bar.RefreshIconsAsync();
+            await Task.Delay(50);
+            await bar.RefreshIconsAsync();
+            Assert.Equal(BarView.Full, bar.View);
+        }
+        finally { bar.Close(); }
+    });
+
     [Fact]
     public Task TaskbarSelectionLocksSlidesAndRestoresDesktop() => PrototypeTests.RunSta(async () =>
     {
@@ -118,6 +174,15 @@ public sealed class FloatingBarTests
         var size = Draw(face, "taskbar-both");
         Assert.InRange(size.Height, 40, 44); // Fits a 48 px taskbar without shrinking the text.
         Assert.InRange(size.Width, 600, 900);
+        double last = size.Width;
+        foreach (var compact in new[] { BarView.Times, BarView.Percents, BarView.Rings })
+        {
+            face.Render(view.Snapshot()!, view.Bar, Palette.Dark, false, false, compact);
+            var next = Draw(face, "taskbar-" + compact);
+            Assert.InRange(next.Height, 40, 44);
+            Assert.InRange(next.Width, 150, last - 60);
+            last = next.Width;
+        }
         Click("DirectionHorizontal");
         Assert.False(view.Bar.Docked || view.Bar.Vertical || view.Bar.FixedPosition || view.Bar.Topmost);
         Assert.False((view.Bar with { TaskbarPosition = 101 }).Valid);

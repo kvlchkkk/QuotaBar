@@ -3,6 +3,8 @@ using System.Text.Json.Serialization;
 namespace QuotaBar.App;
 
 internal enum BarMode { Both, Numbers, Segments, Compact, Rings, Reset }
+// Taskbar tiles from the richest to the smallest.
+internal enum BarView { Full, Times, Percents, Rings }
 internal enum BarPeriod { Short, Week, Minimum }
 internal enum BarGroup { All, Codex, Claude, Favorites }
 internal enum BarEdge { Free, Top, Bottom, Left, Right }
@@ -27,6 +29,16 @@ internal sealed record BarSettings(bool Enabled = true, bool Vertical = false, B
 
 internal sealed record BarCell(Card Profile, Meter Main, string Label, string Title, string Detail, string Hint)
 {
+    // One or two characters that tell accounts apart when the name does not fit.
+    public string Mark
+    {
+        get
+        {
+            var word = Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+            return word.Length <= 2 ? word : System.Globalization.StringInfo.GetNextTextElement(word).ToUpperInvariant();
+        }
+    }
+
     internal static BarCell[] Build(BoardModel model, BarSettings settings, bool english)
     {
         string T(string ru, string en) => english ? en : ru;
