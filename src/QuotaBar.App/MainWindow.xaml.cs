@@ -1,66 +1,263 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using static QuotaBar.App.Native;
+using Point = QuotaBar.App.Native.Point;
 
 namespace QuotaBar.App;
 
 public partial class MainWindow : Window
 {
-    public MainWindow()
+    private readonly bool _smoke;
+    private nint _hwnd;
+    private HwndSource? _source;
+    private TrayIcon? _tray;
+    private PanelShortcut? _shortcut;
+    private int _taskbarCreated, _slot;
+    private bool _quitting, _menu, _attached, _layoutQueued;
+    private Point _anchor;
+    private bool _dragged;
+    private long _lastDismissed, _lastSelection;
+    internal bool TrayReady => _tray?.Registered == true;
+
+    internal MainWindow(bool smoke)
     {
+        _smoke = smoke;
         InitializeComponent();
-        bool smoke = Environment.GetCommandLineArgs().Contains("--smoke-test");
         if (smoke)
         {
             Opacity = 0;
-            ShowInTaskbar = ShowActivated = false;
+            ShowActivated = false;
         }
         Board.ViewChanged += ResizeBoard;
-        DpiChanged += (_, _) => Dispatcher.InvokeAsync(ResizeBoard);
-        Loaded += async (_, _) =>
+        Board.ExitRequested += Quit;
+        Board.DataContextChanged += (_, _) => UpdateTray();
+        Board.ClockChanged += () => UpdateTray(Board.Snapshot());
+        Board.DragFinished += RememberPosition;
+        DpiChanged += (_, _) => QueueLayout();
+        Deactivated += (_, _) =>
         {
-            ResizeBoard();
-            await Board.StartAsync();
-            if (smoke)
+            if (!_menu && !Board.Pinned && _tray?.Registered == true && !_quitting && IsVisible)
             {
-                UpdateLayout();
-                bool ready = Board.DataContext is BoardModel { Cards.Length: 4 } board &&
-                    board.Cards.Count(c => c.Manual) == 1 &&
-                    board.Cards.All(c => c.Short.Remaining != null && c.Weekly.Remaining != null);
-                System.Windows.Application.Current.Shutdown(ready ? 0 : 1);
+                _lastDismissed = Environment.TickCount64;
+                Hide();
             }
         };
-        Closed += (_, _) => Board.Dispose();
+        Loaded += Start;
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hwnd = new WindowInteropHelper(this).Handle;
+        GetCursorPos(out _anchor);
+        if (!_smoke)
+        {
+            _source = HwndSource.FromHwnd(_hwnd);
+            _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+            _source.AddHook(Receive);
+            _tray = new TrayIcon(_hwnd, TrayIcon.Identity(Environment.ProcessPath!));
+            _tray.Availability += TrayAvailable;
+            Board.Shortcut = _shortcut = new PanelShortcut(_hwnd);
+            Board.SetDefaultShortcut();
+        }
+        ResizeBoard();
+    }
+
+    private async void Start(object sender, RoutedEventArgs e)
+    {
+        Loaded -= Start;
+        await Board.StartAsync();
+        if (_quitting) return;
+        if (_smoke)
+        {
+            UpdateLayout();
+            bool ready = Board.DataContext is BoardModel { Cards.Length: 4 } board &&
+                board.Cards.Count(c => c.Manual) == 1 &&
+                board.Cards.All(c => c.Short.Remaining != null && c.Weekly.Remaining != null);
+            System.Windows.Application.Current.Shutdown(ready ? 0 : 1);
+            return;
+        }
+        if (_tray?.Registered != true) TrayAvailable(false);
+        _attached = true;
+        if (_tray?.Anchor() is Point anchor) _anchor = anchor;
+        ResizeBoard();
+        Board.FocusPanel();
+    }
+
+    private void TrayAvailable(bool available)
+    {
+        Board.SetTrayStatus(available);
+        if (ShowInTaskbar == !available) return;
+        // Never leave an inaccessible background process if Explorer is unavailable.
+        ShowInTaskbar = !available;
+        if (!available && !IsVisible && !_quitting) Reveal();
+    }
+
+    private void UpdateTray(BoardModel? snapshot = null)
+    {
+        if (_quitting || _tray == null || (snapshot ?? Board.DataContext) is not BoardModel model) return;
+        var card = model.Cards.FirstOrDefault(c => c.Slot == _slot) ?? model.Cards.First(c => c.Slot == 0);
+        _slot = card.Slot;
+        int size = Math.Clamp(GetSystemMetricsForDpi(49, GetDpiForWindow(_hwnd)), 16, 64);
+        _tray.Update(TrayBadge.Read(card, Board.IsEnglish), size);
+    }
+
+    private nint Receive(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (_quitting) return 0;
+        if (message == _taskbarCreated && message != 0)
+        {
+            _tray?.Recover();
+            QueueLayout();
+        }
+        else if (message is DisplayChange or SettingChange)
+            QueueLayout();
+        else if (message == Native.HotKey && _shortcut?.Matches(wParam) == true)
+        {
+            handled = true;
+            if (!_menu)
+            {
+                if (IsVisible) Hide();
+                else Reveal();
+            }
+        }
+        else if (message == Callback && ((long)lParam >> 16 & 0xffff) == 1)
+        {
+            handled = true;
+            int action = (int)(lParam & 0xffff);
+            if (action == 0x7b && !_menu) // WM_CONTEXTMENU
+                Dispatcher.InvokeAsync(ShowTrayMenu);
+            else if (action is 0x202 or 0x400 or 0x401 && !_menu) // WM_LBUTTONUP, NIN_SELECT, NIN_KEYSELECT
+            {
+                // Some shells deliver both button-up and select for the same click.
+                long now = Environment.TickCount64;
+                if (_lastSelection != 0 && now - _lastSelection < 120) return 0;
+                _lastSelection = now;
+                if (IsVisible) Hide();
+                else if (action == 0x401 || _lastDismissed == 0 || now - _lastDismissed > 250)
+                    ShowPanel(true);
+            }
+        }
+        return 0;
+    }
+
+    private void ShowTrayMenu()
+    {
+        if (_quitting || _menu) return;
+        _menu = true;
+        TrayAction command;
+        try
+        {
+            GetCursorPos(out var cursor);
+            command = TrayMenu.Show(_hwnd, _tray?.Anchor() ?? cursor, Board, _slot, _shortcut?.Letter);
+        }
+        finally { _menu = false; }
+        switch (command)
+        {
+            case TrayAction.Show: ShowPanel(true); break;
+            case TrayAction.Refresh: Board.TrayRefresh(); break;
+            case TrayAction.Privacy: Board.TrayPrivacy(); break;
+            case TrayAction.Settings:
+                Board.TraySettings();
+                ShowPanel(true);
+                break;
+            case TrayAction.Exit: Quit(); break;
+            case >= TrayAction.Account:
+                _slot = command - TrayAction.Account;
+                UpdateTray();
+                break;
+        }
+    }
+
+    internal void Reveal() => ShowPanel(false);
+
+    private void ShowPanel(bool tray)
+    {
+        if (_quitting) return;
+        _attached = tray;
+        _dragged = false;
+        GetCursorPos(out _anchor);
+        if (tray && _tray?.Anchor() is Point anchor) _anchor = anchor;
+        Board.UpdateClock();
+        ResizeBoard();
+        if (!IsVisible) Show();
+        SetForegroundWindow(_hwnd);
+        Activate();
+        Board.FocusPanel();
+    }
+
+    private void RememberPosition()
+    {
+        if (!GetWindowRect(_hwnd, out var r)) return;
+        _anchor = new Point(r.Left, r.Top);
+        _dragged = true;
+        _attached = false;
+        ResizeBoard();
+    }
+
+    private void QueueLayout()
+    {
+        if (_layoutQueued || _quitting) return;
+        _layoutQueued = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            _layoutQueued = false;
+            if (_quitting) return;
+            UpdateTray();
+            if (_attached && _tray?.Anchor() is Point p) _anchor = p;
+            ResizeBoard();
+        }, DispatcherPriority.Loaded);
     }
 
     private void ResizeBoard()
     {
-        var hwnd = new WindowInteropHelper(this).Handle;
+        if (_hwnd == 0 || _quitting) return;
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (hwnd == IntPtr.Zero || !GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref info)) return;
-        var area = info.Work;
+        if (!GetMonitorInfo(MonitorFromPoint(_anchor, 2), ref info)) return;
         var dpi = VisualTreeHelper.GetDpi(this);
-        Height = Math.Min(Board.PreferredHeight, (area.Bottom - area.Top) / dpi.DpiScaleY - 12);
-        Width = Math.Min(492, (area.Right - area.Left) / dpi.DpiScaleX);
-        if (!GetWindowRect(hwnd, out var bounds)) return;
-        int y = Math.Clamp(bounds.Top, area.Top, area.Bottom - (int)Math.Ceiling(Height * dpi.DpiScaleY));
-        if (y != bounds.Top)
-            SetWindowPos(hwnd, IntPtr.Zero, bounds.Left, y, 0, 0, 0x0015); // Keep size, Z order and focus.
+        var rect = Fit(info.Work, _anchor, dpi.DpiScaleX, Board.PreferredHeight, _dragged);
+        Width = (rect.Right - rect.Left) / dpi.DpiScaleX;
+        Height = (rect.Bottom - rect.Top) / dpi.DpiScaleY;
+        SetWindowPos(_hwnd, 0, rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top, 0x14);
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Bounds { public int Left, Top, Right, Bottom; }
+    internal static Bounds Fit(Bounds area, Point anchor, double scale, double height, bool dragged)
+    {
+        int pad = (int)Math.Round(8 * scale);
+        int width = Math.Min((int)Math.Ceiling(492 * scale), Math.Max(1, area.Right - area.Left - pad * 2));
+        int h = Math.Min((int)Math.Ceiling(height * scale), Math.Max(1, area.Bottom - area.Top - pad * 2));
+        int x = dragged || anchor.X < area.Left + width ? anchor.X : anchor.X - width;
+        int y = dragged ? anchor.Y : anchor.Y - h - pad >= area.Top ? anchor.Y - h - pad : anchor.Y + pad;
+        x = Math.Clamp(x, area.Left + pad, Math.Max(area.Left + pad, area.Right - pad - width));
+        y = Math.Clamp(y, area.Top + pad, Math.Max(area.Top + pad, area.Bottom - pad - h));
+        return new Bounds { Left = x, Top = y, Right = x + width, Bottom = y + h };
+    }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo { public int Size; public Bounds Monitor, Work; public uint Flags; }
+    internal void Quit()
+    {
+        _quitting = true;
+        Close();
+    }
 
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
-    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
-    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
-    [DllImport("user32.dll")]
-    private static extern bool GetWindowRect(IntPtr hwnd, out Bounds bounds);
-    [DllImport("user32.dll")]
-    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!_quitting && _tray?.Registered == true)
+        {
+            e.Cancel = true;
+            Hide();
+        }
+        else
+        {
+            _quitting = true;
+            _source?.RemoveHook(Receive);
+            _shortcut?.Dispose();
+            _tray?.Dispose();
+            Board.Dispose();
+        }
+        base.OnClosing(e);
+    }
 }

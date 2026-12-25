@@ -16,7 +16,15 @@ public partial class Dashboard : UserControl, IDisposable
     private SortBy _sort;
     private Guid? _expanded;
     public event Action? ViewChanged;
-    public double PreferredHeight => SettingsPage.Visibility == Visibility.Visible ? 610 :
+    internal bool IsEnglish => _english;
+    internal bool IsPrivate => _privacy;
+    internal bool Pinned { get; private set; }
+    internal event Action? ExitRequested;
+    internal event Action? DragFinished;
+    internal event Action? ClockChanged;
+    internal PanelShortcut? Shortcut { get; set; }
+    private bool _shortcutFailed, _trayMissing;
+    public double PreferredHeight => SettingsPage.Visibility == Visibility.Visible ? 720 :
         Editor.Visibility == Visibility.Visible ? 332 :
         (_compact ? 426 : 704) + (_expanded.HasValue ? 100 : 0);
 
@@ -32,7 +40,44 @@ public partial class Dashboard : UserControl, IDisposable
         _timer.Tick += Tick;
     }
 
-    private void ApplyAppearance() => Appearance.Apply(Resources, _palette, _english);
+    private void ApplyAppearance()
+    {
+        Appearance.Apply(Resources, _palette, _english);
+        ShowShellStatus();
+    }
+
+    internal void SetTrayStatus(bool available)
+    {
+        _trayMissing = !available;
+        ShowShellStatus();
+    }
+
+    internal void SetDefaultShortcut()
+    {
+        _shortcutFailed = Shortcut?.Change('Q') != true;
+        ShowShellStatus();
+    }
+
+    private void ChangeShortcut(object sender, RoutedEventArgs e)
+    {
+        if (Shortcut == null) return;
+        char? requested = sender == DisableShortcut ? null : ShortcutInput.Text.FirstOrDefault();
+        _shortcutFailed = !Shortcut.Change(requested);
+        ShowShellStatus();
+    }
+
+    private void ShowShellStatus()
+    {
+        string T(string ru, string en) => _english ? en : ru;
+        var active = Shortcut?.Letter is char key ? $"Ctrl+Alt+{key}" : T("отключено", "off");
+        ShortcutInfo.Text = (_shortcutFailed ? T("Недоступно. Действует ", "Unavailable. Current setting · ")
+            : T("Сейчас · ", "Current · ")) + active;
+        ShortcutInfo.SetResourceReference(ForegroundProperty, _shortcutFailed ? "Mid" : "Muted");
+        ShellNotice.Text = _trayMissing ? T("Трей недоступен. Выход через настройки.", "Tray unavailable. Quit via settings.")
+            : _shortcutFailed ? T("Сочетание недоступно. Откройте настройки.", "Shortcut unavailable. Open settings.") : "";
+        ShellNotice.Visibility = _trayMissing || _shortcutFailed ? Visibility.Visible : Visibility.Collapsed;
+        Status.Visibility = ShellNotice.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     public async Task StartAsync()
     {
@@ -78,10 +123,13 @@ public partial class Dashboard : UserControl, IDisposable
         Scroller.ScrollToTop();
     });
 
+    internal BoardModel? Snapshot() => _session == null ? null :
+        BoardModel.Build(_session, _english, _privacy, _expanded, _sort, _reverse);
+
     private void Present()
     {
         if (_session == null) return;
-        DataContext = BoardModel.Build(_session, _english, _privacy, _expanded, _sort, _reverse);
+        DataContext = Snapshot();
         Signal.SetResourceReference(ShapeFill, _session.Scenario is Scenario.Offline or Scenario.Stale ? "Mid" : "Good");
     }
 
@@ -89,8 +137,12 @@ public partial class Dashboard : UserControl, IDisposable
 
     private void Tick(object? sender, EventArgs args)
     {
-        if (_busy || !IsVisible || !Home.IsVisible || Window.GetWindow(this)?.WindowState == WindowState.Minimized)
+        if (_busy || _closed) return;
+        if (!IsVisible || !Home.IsVisible)
+        {
+            ClockChanged?.Invoke();
             return;
+        }
         var focus = Rows.IsKeyboardFocusWithin ? Keyboard.FocusedElement as Button : null;
         var id = (focus?.DataContext as Card)?.Id;
         Present();
@@ -100,13 +152,36 @@ public partial class Dashboard : UserControl, IDisposable
     private void DragTitle(object sender, MouseButtonEventArgs e)
     {
         if (e.ButtonState == MouseButtonState.Pressed)
+        {
             Window.GetWindow(this)?.DragMove();
+            DragFinished?.Invoke();
+        }
     }
 
     private void CloseWindow(object sender, RoutedEventArgs e) => Window.GetWindow(this)?.Close();
-    private void MinimizeWindow(object sender, RoutedEventArgs e)
+    private void QuitClick(object sender, RoutedEventArgs e) => ExitRequested?.Invoke();
+    private void TogglePin(object sender, RoutedEventArgs e)
     {
-        if (Window.GetWindow(this) is { } w) w.WindowState = WindowState.Minimized;
+        Pinned = !Pinned;
+        PinButton.SetResourceReference(ToolTipProperty, Pinned ? "Unpin" : "Pin");
+        PinButton.SetResourceReference(System.Windows.Automation.AutomationProperties.NameProperty, Pinned ? "Unpin" : "Pin");
+        PinButton.SetResourceReference(BackgroundProperty, Pinned ? "Wash" : "Canvas");
+        PinPath.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, Pinned ? "Accent" : "Muted");
+    }
+
+    internal void UpdateClock() => Present();
+    internal void TrayRefresh() => RefreshClick(this, new RoutedEventArgs());
+    internal void TrayPrivacy() => TogglePrivacy(this, new RoutedEventArgs());
+    internal void TraySettings()
+    {
+        if (SettingsPage.Visibility != Visibility.Visible) OpenSettings(this, new RoutedEventArgs());
+    }
+
+    internal void FocusPanel()
+    {
+        if (SettingsPage.IsVisible) ReturnButton.Focus();
+        else if (Editor.IsVisible) SessionInput.Focus();
+        else (_compact ? CompactMode : CardsMode).Focus();
     }
 
     private void KeyPressed(object sender, KeyEventArgs e)

@@ -63,7 +63,10 @@ internal static class Appearance
     private static readonly (string Key, string Ru, string En)[] Labels =
     [
         ("DemoLabel", "ДЕМО", "DEMO"), ("Settings", "Настройки", "Settings"),
-        ("Close", "Закрыть", "Close"), ("Minimize", "Свернуть", "Minimize"),
+        ("Close", "Скрыть в трей", "Hide to tray"), ("Pin", "Закрепить панель", "Pin panel"),
+        ("Unpin", "Открепить панель", "Unpin panel"), ("Quit", "Выйти из QuotaBar", "Quit QuotaBar"),
+        ("Shortcut", "Открыть или скрыть панель · A–Z", "Toggle panel · A–Z"),
+        ("Apply", "Применить", "Apply"), ("Disable", "Отключить", "Disable"),
         ("Privacy", "Скрыть имена", "Hide names"), ("Next", "Ближайший сброс", "Next reset"),
         ("Accounts", "Остатки по аккаунтам", "Remaining by account"), ("CardsLabel", "Карточки", "Cards"),
         ("TableLabel", "Компактно", "Compact"), ("Refresh", "Обновить", "Refresh"),

@@ -6,9 +6,10 @@
     <AssemblyName>QuotaBar</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/QuotaBar.ico</ApplicationIcon>
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="QuotaBar.UiTests"/>
     <ProjectReference Include="../QuotaBar.Storage/QuotaBar.Storage.csproj" />
     <ProjectReference Include="../QuotaBar.Providers/QuotaBar.Providers.csproj" />
   </ItemGroup>

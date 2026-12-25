@@ -176,7 +176,7 @@ public sealed class PrototypeTests
         }
     }
 
-    private static Task RunSta(Func<Task> test)
+    internal static Task RunSta(Func<Task> test)
     {
         var result = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>

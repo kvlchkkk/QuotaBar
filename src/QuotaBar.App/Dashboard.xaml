@@ -140,8 +140,9 @@
                         <Path Data="{StaticResource GearIcon}" Style="{StaticResource Glyph}" Width="18" Height="18"/>
                     </Button>
                     <Border Background="{DynamicResource Edge}" Width="1" Height="18" Margin="8,0"/>
-                    <Button Click="MinimizeWindow" ToolTip="{DynamicResource Minimize}" AutomationProperties.Name="{DynamicResource Minimize}">
-                        <Path Stroke="{DynamicResource Muted}" StrokeThickness="1.3" Data="M0 0 H12"/>
+                    <Button x:Name="PinButton" Click="TogglePin" ToolTip="{DynamicResource Pin}" AutomationProperties.Name="{DynamicResource Pin}">
+                        <Path x:Name="PinPath" Stroke="{DynamicResource Muted}" StrokeThickness="1.5" StrokeLineJoin="Round"
+                              Data="M5 1 H15 L13 3 V9 L16 12 H4 L7 9 V3 Z M10 12 V18" Width="20" Height="20"/>
                     </Button>
                     <Button Click="CloseWindow" ToolTip="{DynamicResource Close}" AutomationProperties.Name="{DynamicResource Close}">
                         <Path Stroke="{DynamicResource Muted}" StrokeThickness="1.4" Data="M0 0 L11 11 M11 0 L0 11"/>
@@ -213,7 +214,11 @@
                             </StackPanel>
                         </Button>
                         <Ellipse x:Name="Signal" Fill="{DynamicResource Good}" Width="7" Height="7" Margin="0,1,8,0"/>
-                        <TextBlock x:Name="Status" Text="{Binding LastRead}" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
+                        <Grid VerticalAlignment="Center">
+                            <TextBlock x:Name="Status" Text="{Binding LastRead}" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="ShellNotice" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{DynamicResource Mid}"
+                                       FontSize="12" AutomationProperties.LiveSetting="Polite"/>
+                        </Grid>
                     </DockPanel>
                 </Border>
             </Grid>
@@ -237,6 +242,18 @@
                         <RadioButton x:Name="Russian" Content="Русский" Tag="ru" GroupName="Language" Click="OptionClick" Height="36" Margin="2" />
                         <RadioButton x:Name="English" Content="English" Tag="en" GroupName="Language" Click="OptionClick" Height="36" Margin="2" />
                     </UniformGrid>
+                    <TextBlock Text="{DynamicResource Shortcut}" FontWeight="SemiBold"/>
+                    <DockPanel Margin="0,9,0,6">
+                        <Button x:Name="DisableShortcut" DockPanel.Dock="Right" Content="{DynamicResource Disable}"
+                                Padding="10,0" Click="ChangeShortcut"/>
+                        <Button x:Name="ApplyShortcut" DockPanel.Dock="Right" Content="{DynamicResource Apply}"
+                                Style="{StaticResource PillButton}" Click="ChangeShortcut" Margin="10,0" Padding="14,0"/>
+                        <TextBlock Text="Ctrl + Alt +" Margin="0,0,10,0"/>
+                        <TextBox x:Name="ShortcutInput" Text="Q" Width="46" Height="34" MaxLength="1" CharacterCasing="Upper"
+                                 Padding="2" FontSize="15" HorizontalAlignment="Left" HorizontalContentAlignment="Center"
+                                 AutomationProperties.Name="{DynamicResource Shortcut}"/>
+                    </DockPanel>
+                    <TextBlock x:Name="ShortcutInfo" Margin="0,0,0,16" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
                     <TextBlock Text="{DynamicResource Scenario}" FontWeight="SemiBold"/>
                     <UniformGrid Columns="2" Margin="0,9,0,20">
                         <RadioButton x:Name="Standard" Content="{DynamicResource Standard}" Tag="Standard" GroupName="Scenario" Click="OptionClick" Height="36" Margin="2" />
@@ -249,7 +266,10 @@
                     <Border Style="{StaticResource Panel}" Padding="15">
                         <TextBlock Text="{DynamicResource DemoHelp}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" LineHeight="20"/>
                     </Border>
-                    <Button Content="{DynamicResource Back}" Click="BackClick" Style="{StaticResource PillButton}" Height="38" Margin="0,20,0,12"/>
+                    <UniformGrid Columns="2" Margin="0,20,0,12">
+                        <Button Content="{DynamicResource Back}" Click="BackClick" Style="{StaticResource PillButton}" Height="38"/>
+                        <Button Content="{DynamicResource Quit}" Click="QuitClick" Height="38"/>
+                    </UniformGrid>
                 </StackPanel>
             </ScrollViewer>
             <ScrollViewer Grid.Row="1" x:Name="Editor" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Padding="22,4">

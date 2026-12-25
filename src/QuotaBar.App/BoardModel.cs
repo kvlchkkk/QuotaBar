@@ -13,7 +13,7 @@ public sealed record Meter(string Label, decimal? Remaining, string Text, string
     public double WidthFraction => (double)(Remaining ?? 0m) / 100;
 }
 
-public sealed record Card(Guid Id, string Service, string Alias, bool Manual, string Note,
+public sealed record Card(Guid Id, int Slot, string Service, string Alias, bool Manual, string Note,
     Meter Short, Meter Weekly, string TimeLabel, bool Expanded, string Source, string AccessibleName);
 
 public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdown, string Reset, double Fraction,
@@ -77,7 +77,7 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
             var time = observed?.ObservedAt.ToLocalTime().ToString("HH:mm", culture);
             var source = manual ? T("Ручной ввод", "Manual entry") : T("Демоданные", "Demo data");
             if (time != null) source += " · " + time;
-            return new(binding.Id, service, alias, manual, note, a, b,
+            return new(binding.Id, i, service, alias, manual, note, a, b,
                 note.Length > 0 ? note : a.Until, binding.Id == expanded, source,
                 $"{service}, {alias}, {a.Label} {a.Text}, {b.Label} {b.Text}, {note}");
         }
