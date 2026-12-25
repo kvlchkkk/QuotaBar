@@ -24,6 +24,12 @@ internal sealed class FloatingBar : Window
     private long _lastHover;
     private Point _grab;
     private Bounds _normal;
+    private TaskbarDock _dock;
+    internal Func<nint, Bounds, double, TaskbarDock> FindDock { get; init; } = TaskbarDock.Locate;
+
+    private nint TargetMonitor() => MonitorFromPoint(new Point(_settings.X ?? 0, _settings.Y ?? 0), 2);
+    private double Dpi => Math.Max(1d, GetDpiForWindow(_window)) / 96d;
+    private int DockPadding => Math.Max(1, (int)Math.Round(2 * Dpi));
 
     internal event Action<BarSettings>? Moved;
     internal event Action<Guid>? CardRequested;
@@ -75,12 +81,12 @@ internal sealed class FloatingBar : Window
             _lastHover = Environment.TickCount64;
             _folded = false;
         }
-        Topmost = settings.Topmost;
+        Topmost = settings.Docked || settings.Topmost;
         Opacity = settings.Opacity / 100d;
         ApplyStyle();
         ArrangeBar();
         CheckVisibility();
-        if (settings.HideFullscreen || settings.AutoHide) _timer.Start();
+        if (settings.Docked || settings.HideFullscreen || settings.AutoHide) _timer.Start();
         else _timer.Stop();
     }
 
@@ -110,12 +116,15 @@ internal sealed class FloatingBar : Window
         _placing = true;
         try
         {
-            var anchor = new Point(_settings.X ?? 0, _settings.Y ?? 0);
+            var monitor = TargetMonitor();
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            if (!GetMonitorInfo(MonitorFromPoint(anchor, 2), ref info)) return;
-            var area = info.Work;
-            var dpi = Math.Max(1d, GetDpiForWindow(_window)) / 96d;
-            int pad = (int)Math.Round(6 * dpi);
+            if (!GetMonitorInfo(monitor, ref info)) return;
+            var dpi = Dpi;
+            _dock = _settings.Docked ? FindDock(monitor, info.Monitor, dpi) : default;
+            if (_dock.Hidden) return;
+            bool onTaskbar = _dock.Handle != 0;
+            var area = onTaskbar ? _dock.Area : info.Work;
+            int pad = onTaskbar ? DockPadding : (int)Math.Round(6 * dpi);
             double scale = _settings.Scale / 100d;
             _face.Render(_data, _settings, _palette, _english, _folded);
             _face.LayoutTransform = Transform.Identity;
@@ -127,8 +136,11 @@ internal sealed class FloatingBar : Window
                 (area.Right - area.Left - 2 * pad) / (size.Width * dpi),
                 (area.Bottom - area.Top - 2 * pad) / (size.Height * dpi))));
             _face.LayoutTransform = new ScaleTransform(scale, scale);
-            var r = BarPlacement.Fit(area, _settings, (int)Math.Ceiling(size.Width * scale * dpi),
-                (int)Math.Ceiling(size.Height * scale * dpi), pad);
+            int width = (int)Math.Ceiling(size.Width * scale * dpi);
+            int height = (int)Math.Ceiling(size.Height * scale * dpi);
+            var r = onTaskbar ? TaskbarDock.Fit(area, _settings.TaskbarPosition!.Value, width, height, pad)
+                : BarPlacement.Fit(area, _settings.Docked ? _settings with { Edge = BarEdge.Bottom } : _settings,
+                    width, height, pad);
             if (!_folded) _normal = r;
             else if (_normal.Right > _normal.Left)
             {
@@ -137,11 +149,13 @@ internal sealed class FloatingBar : Window
                     X = _normal.Left + (_normal.Right - _normal.Left - r.Right + r.Left) / 2,
                     Y = _normal.Top + (_normal.Bottom - _normal.Top - r.Bottom + r.Top) / 2
                 };
-                r = BarPlacement.Fit(area, grip, r.Right - r.Left, r.Bottom - r.Top, pad);
+                r = BarPlacement.Fit(area, onTaskbar ? grip with { Edge = BarEdge.Free } : grip, r.Right - r.Left, r.Bottom - r.Top, pad);
             }
             Width = (r.Right - r.Left) / dpi;
             Height = (r.Bottom - r.Top) / dpi;
-            SetWindowPos(_window, 0, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, 0x14);
+            // Keep the overlay above Explorer without activating or reordering its owner.
+            SetWindowPos(_window, onTaskbar ? -1 : 0, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
+                onTaskbar ? 0x50u : 0x14u);
         }
         finally { _placing = false; }
     }
@@ -149,7 +163,13 @@ internal sealed class FloatingBar : Window
     private void CheckVisibility()
     {
         if (_closed || _moving || !_settings.Enabled || _data == null) return;
-        bool suspend = _settings.HideFullscreen && FullscreenOnMonitor();
+        if (_settings.Docked)
+        {
+            var monitor = TargetMonitor();
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            if (GetMonitorInfo(monitor, ref info) && _dock != FindDock(monitor, info.Monitor, Dpi)) ArrangeBar();
+        }
+        bool suspend = _dock.Hidden || _settings.HideFullscreen && FullscreenOnMonitor();
         if (suspend)
         {
             if (IsVisible) Hide();
@@ -162,6 +182,8 @@ internal sealed class FloatingBar : Window
             ArrangeBar();
             _lastHover = Environment.TickCount64;
         }
+        if (_dock.Handle != 0 && _dock.Above(_window))
+            SetWindowPos(_window, -1, 0, 0, 0, 0, 0x53);
         if (_editing || !_settings.AutoHide || _settings.PassThrough || _folded) return;
         if (IsMouseOver) _lastHover = Environment.TickCount64;
         else if (Environment.TickCount64 - _lastHover >= 3000)
@@ -196,7 +218,7 @@ internal sealed class FloatingBar : Window
 
     private void StartDrag(object sender, MouseButtonEventArgs e)
     {
-        if (_settings.Locked || _settings.PassThrough || !GetCursorPos(out var cursor) ||
+        if (_settings.FixedPosition || _settings.PassThrough || !GetCursorPos(out var cursor) ||
             !GetWindowRect(_window, out var r)) return;
         _grab = new Point(cursor.X - r.Left, cursor.Y - r.Top);
         _moving = _face.Grip.CaptureMouse();
@@ -218,9 +240,22 @@ internal sealed class FloatingBar : Window
         _face.Grip.ReleaseMouseCapture();
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfo(MonitorFromWindow(_window, 2), ref info) || !GetWindowRect(_window, out var r)) return;
-        int distance = (int)Math.Round(18 * GetDpiForWindow(_window) / 96d);
-        _settings = _settings with { Edge = BarPlacement.Snap(info.Work, r, distance),
-            X = Math.Max(info.Work.Left, r.Left), Y = Math.Max(info.Work.Top, r.Top) };
+        int distance = (int)Math.Round(18 * Dpi);
+        var dock = FindDock(MonitorFromWindow(_window, 2), info.Monitor, Dpi);
+        if (dock.Handle != 0 && !dock.Hidden && GetCursorPos(out var cursor) &&
+            cursor.Y >= dock.Area.Top && cursor.Y < dock.Area.Bottom &&
+            cursor.X >= dock.Area.Left && cursor.X < dock.Area.Right)
+        {
+            _settings = _settings with
+            {
+                TaskbarPosition = dock.Position(r.Left, r.Right - r.Left, DockPadding),
+                TaskbarLocked = !_settings.Docked, X = cursor.X, Y = cursor.Y
+            };
+        }
+        else
+            _settings = _settings with { Edge = BarPlacement.Snap(info.Work, r, distance), TaskbarPosition = null,
+                X = Math.Clamp(r.Left, info.Work.Left, info.Work.Right - 1),
+                Y = Math.Clamp(r.Top, info.Work.Top, info.Work.Bottom - 1) };
         _lastHover = Environment.TickCount64;
         ArrangeBar();
         Moved?.Invoke(_settings);

@@ -11,11 +11,15 @@ internal sealed record BarSettings(bool Enabled = true, bool Vertical = false, B
     BarPeriod Period = BarPeriod.Short, BarGroup Group = BarGroup.All, Guid[]? Favorites = null,
     BarEdge Edge = BarEdge.Top, int? X = null, int? Y = null, int Scale = 100, int Opacity = 100,
     bool Topmost = true, bool Locked = false, bool PassThrough = false, bool AutoHide = false,
-    bool HideFullscreen = true, char? Shortcut = 'F')
+    bool HideFullscreen = true, char? Shortcut = 'F',
+    int? TaskbarPosition = null, bool TaskbarLocked = true)
 {
+    [JsonIgnore] internal bool Docked => TaskbarPosition.HasValue;
+    [JsonIgnore] internal bool FixedPosition => Docked ? TaskbarLocked : Locked;
     [JsonIgnore]
     internal bool Valid => Enum.IsDefined(Mode) && Enum.IsDefined(Period) && Enum.IsDefined(Group)
         && Enum.IsDefined(Edge) && Scale is >= 75 and <= 125 && Opacity is >= 35 and <= 100
+        && TaskbarPosition is null or (>= 0 and <= 100)
         && (Shortcut == null || Shortcut is >= 'A' and <= 'Z') && X.HasValue == Y.HasValue;
 
     internal static BarSettings DefaultFor(char? panelKey) => new(Shortcut: panelKey == 'F' ? null : 'F');

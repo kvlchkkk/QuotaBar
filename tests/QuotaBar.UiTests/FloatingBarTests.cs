@@ -64,6 +64,100 @@ public sealed class FloatingBarTests
         });
     }
 
+    [Theory]
+    [InlineData(1.0, 0, 0)]
+    [InlineData(1.25, -1920, -180)]
+    [InlineData(1.5, 1920, -1080)]
+    [InlineData(2.0, -2048, 200)]
+    public void TaskbarUsesRealBandAndAvoidsTray(double dpi, int x, int y)
+    {
+        var monitor = new Native.Bounds { Left = x, Top = y, Right = x + 1920, Bottom = y + 1080 };
+        var taskbar = monitor;
+        taskbar.Top = monitor.Bottom - (int)(48 * dpi);
+        int tray = monitor.Right - (int)(250 * dpi);
+        var area = TaskbarDock.Available(monitor, taskbar, tray, dpi);
+        var dock = new TaskbarDock(1, area);
+        Assert.Equal(tray, area.Right);
+        Assert.False(dock.Hidden);
+        foreach (var position in new[] { 0, 8, 49, 100 })
+        {
+            int pad = (int)Math.Round(2 * dpi);
+            var r = TaskbarDock.Fit(area, position, (int)(460 * dpi), (int)(40 * dpi), pad);
+            Assert.InRange(r.Left, x + pad, tray);
+            Assert.InRange(r.Right, r.Left + 1, tray - pad);
+            Assert.InRange(r.Top, taskbar.Top + pad, monitor.Bottom);
+            Assert.InRange(r.Bottom, r.Top + 1, monitor.Bottom - pad);
+            Assert.Equal(position, dock.Position(r.Left, r.Right - r.Left, pad));
+        }
+        taskbar.Top = monitor.Bottom - 2;
+        Assert.True(new TaskbarDock(1, TaskbarDock.Available(monitor, taskbar, null, dpi)).Hidden);
+    }
+
+    [Fact]
+    public Task TaskbarSelectionLocksSlidesAndRestoresDesktop() => PrototypeTests.RunSta(async () =>
+    {
+        using var view = new Dashboard(new LiveSessionTests.Clock());
+        await view.StartAsync();
+        view.ChangeBar(new(Vertical: true, Topmost: false, Enabled: false));
+        view.OpenBarOptions();
+        void Click(string name)
+        {
+            var control = (RadioButton)view.FindName(name);
+            control.IsChecked = true;
+            control.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+        Click("DirectionTaskbar");
+        Assert.True(view.Bar.Docked && view.Bar.Enabled && view.Bar.FixedPosition);
+        Assert.Equal(Visibility.Visible, ((DockPanel)view.FindName("TaskbarPlacement")).Visibility);
+        Assert.False(((CheckBox)view.FindName("BarTopmostToggle")).IsEnabled);
+        ((Slider)view.FindName("TaskbarSlider")).Value = 27;
+        Assert.Equal(27, view.Bar.TaskbarPosition);
+        LiveSessionTests.Preview(view, "taskbar-settings");
+        var face = new BarFace();
+        face.Render(view.Snapshot()!, view.Bar, Palette.Dark, false, false);
+        var size = Draw(face, "taskbar-both");
+        Assert.InRange(size.Height, 25, 50);
+        Assert.InRange(size.Width, 350, 540);
+        Click("DirectionHorizontal");
+        Assert.False(view.Bar.Docked || view.Bar.Vertical || view.Bar.FixedPosition || view.Bar.Topmost);
+        Assert.False((view.Bar with { TaskbarPosition = 101 }).Valid);
+    });
+
+    [Fact]
+    public Task TaskbarOverlayFollowsExplorerBandAndAutoHide() => PrototypeTests.RunSta(async () =>
+    {
+        using var session = new DemoSession(Scenario.Standard, new LiveSessionTests.Clock());
+        await session.InitializeAsync();
+        var board = BoardModel.Build(session, false, true);
+        bool hidden = false;
+        int bottom = 700;
+        var bar = new FloatingBar(0)
+        {
+            FindDock = (_, _, _) => new(1, hidden ? default :
+                new Native.Bounds { Left = 0, Top = bottom - 48, Right = 1100, Bottom = bottom })
+        };
+        try
+        {
+            var settings = new BarSettings(HideFullscreen: false, Topmost: false, TaskbarPosition: 0);
+            bar.Update(board, settings, Palette.Dark, false);
+            var first = bar.VisibleBounds!.Value;
+            Assert.True(bar.Topmost);
+            Assert.InRange(first.Top, 652, 699);
+            Assert.True(first.Bottom <= bottom);
+            hidden = true;
+            bar.Update(board, settings, Palette.Dark, false);
+            Assert.False(bar.IsVisible);
+            hidden = false;
+            bottom = 650;
+            bar.Update(board, settings with { TaskbarPosition = 100 }, Palette.Dark, false);
+            var second = bar.VisibleBounds!.Value;
+            Assert.True(second.Left > first.Left && second.Right <= 1100);
+            Assert.InRange(second.Top, 602, 649);
+            Assert.True(second.Bottom <= bottom);
+        }
+        finally { bar.Close(); }
+    });
+
     [Fact]
     public void PreferencesUpgradeAndRoundTrip()
     {
@@ -78,7 +172,7 @@ public sealed class FloatingBarTests
             Assert.Null(BarSettings.DefaultFor(store.Current.Shortcut).Shortcut);
             var id = Guid.NewGuid();
             var options = new BarSettings(Vertical: true, Mode: BarMode.Rings, Period: BarPeriod.Week, Favorites: [id],
-                Edge: BarEdge.Right, X: -1278, Y: 412, Scale: 110, Opacity: 80, Locked: true, Shortcut: 'J');
+                Edge: BarEdge.Right, X: -1278, Y: 412, Scale: 110, Opacity: 80, Locked: true, Shortcut: 'J', TaskbarPosition: 73, TaskbarLocked: false);
             store.Save(store.Current with { Bar = options });
             var loaded = new PreferenceStore(folder.FullName);
             loaded.Load();

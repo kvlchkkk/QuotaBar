@@ -51,13 +51,13 @@ public partial class BarFace : UserControl
             _palette = (palette, english);
         }
         var cells = BarCell.Build(model, options, english);
-        var vertical = options.Vertical;
+        var vertical = options.Vertical && !options.Docked;
         string T(string ru, string en) => english ? en : ru;
         Options.ToolTip = T("Настроить полосу", "Floating bar settings");
         AutomationProperties.SetName(Options, (string)Options.ToolTip);
-        Grip.ToolTip = options.Locked ? T("Положение закреплено", "Position locked") : T("Перетащите полосу", "Drag to move");
-        Grip.Cursor = options.Locked ? Cursors.Arrow : Cursors.SizeAll;
-        if (!appearanceChanged && _options?.Vertical == vertical && _options.Mode == options.Mode && _options.Group == options.Group
+        Grip.ToolTip = options.FixedPosition ? T("Положение закреплено", "Position locked") : T("Перетащите полосу", "Drag to move");
+        Grip.Cursor = options.FixedPosition ? Cursors.Arrow : Cursors.SizeAll;
+        if (!appearanceChanged && _options?.Vertical == options.Vertical && _options.Docked == options.Docked && _options.Mode == options.Mode && _options.Group == options.Group
             && _folded == folded && _cells.SequenceEqual(cells)) return;
         _options = options;
         _cells = cells;
@@ -77,11 +77,12 @@ public partial class BarFace : UserControl
             UpdateLayout();
             return;
         }
+        var template = options.Docked && options.Mode == BarMode.Both ? "TileTaskbar" : "Tile" + options.Mode;
         foreach (var cell in cells)
         {
             var button = new Button
             {
-                Content = cell, ContentTemplate = (DataTemplate)Resources["Tile" + options.Mode],
+                Content = cell, ContentTemplate = (DataTemplate)Resources[template],
                 Margin = vertical ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 0),
                 Height = double.NaN, ToolTip = cell.Hint, Focusable = false,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center

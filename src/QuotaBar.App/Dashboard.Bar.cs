@@ -58,8 +58,13 @@ public partial class Dashboard
         try
         {
             BarEnabledToggle.IsChecked = Bar.Enabled;
-            BarTopmostToggle.IsChecked = Bar.Topmost;
-            BarLockedToggle.IsChecked = Bar.Locked;
+            BarTopmostToggle.IsChecked = Bar.Docked || Bar.Topmost;
+            BarTopmostToggle.IsEnabled = !Bar.Docked;
+            TaskbarPlacement.Visibility = Bar.Docked ? Visibility.Visible : Visibility.Collapsed;
+            DesktopEdges.Visibility = Bar.Docked ? Visibility.Collapsed : Visibility.Visible;
+            TaskbarSlider.Value = Bar.TaskbarPosition ?? 8;
+            TaskbarValue.Text = $"{TaskbarSlider.Value:0}%";
+            BarLockedToggle.IsChecked = Bar.FixedPosition;
             BarPassToggle.IsChecked = Bar.PassThrough;
             BarFullscreenToggle.IsChecked = Bar.HideFullscreen;
             BarAutoHideToggle.IsChecked = Bar.AutoHide;
@@ -73,7 +78,7 @@ public partial class Dashboard
             ((RadioButton)FindName("Group" + Bar.Group)).IsChecked = true;
             ((RadioButton)FindName("Period" + Bar.Period)).IsChecked = true;
             ((RadioButton)FindName("Edge" + Bar.Edge)).IsChecked = true;
-            (Bar.Vertical ? DirectionVertical : DirectionHorizontal).IsChecked = true;
+            (Bar.Docked ? DirectionTaskbar : Bar.Vertical ? DirectionVertical : DirectionHorizontal).IsChecked = true;
             PeriodMinimum.IsEnabled = PeriodWeek.IsEnabled = PeriodShort.IsEnabled =
                 Bar.Mode is not (BarMode.Both or BarMode.Reset);
             BarFavoritesPanel.Visibility = Bar.Group == BarGroup.Favorites ? Visibility.Visible : Visibility.Collapsed;
@@ -110,8 +115,9 @@ public partial class Dashboard
         ChangeBar(Bar with
         {
             Enabled = BarEnabledToggle.IsChecked == true,
-            Topmost = BarTopmostToggle.IsChecked == true,
-            Locked = BarLockedToggle.IsChecked == true,
+            Topmost = Bar.Docked ? Bar.Topmost : BarTopmostToggle.IsChecked == true,
+            Locked = Bar.Docked ? Bar.Locked : BarLockedToggle.IsChecked == true,
+            TaskbarLocked = Bar.Docked ? BarLockedToggle.IsChecked == true : Bar.TaskbarLocked,
             AutoHide = BarAutoHideToggle.IsChecked == true,
             PassThrough = BarPassToggle.IsChecked == true,
             HideFullscreen = BarFullscreenToggle.IsChecked == true
@@ -127,7 +133,8 @@ public partial class Dashboard
             "Mode" => Bar with { Mode = Enum.Parse<BarMode>(tag) },
             "Group" => Bar with { Group = Enum.Parse<BarGroup>(tag) },
             "Period" => Bar with { Period = Enum.Parse<BarPeriod>(tag) },
-            "Direction" => Bar with { Vertical = tag == "Vertical" },
+            "Direction" when tag == "Taskbar" => Bar with { TaskbarPosition = Bar.TaskbarPosition ?? 8, TaskbarLocked = true, Enabled = true },
+            "Direction" => Bar with { Vertical = tag == "Vertical", TaskbarPosition = null },
             "Edge" => Bar with { Edge = Enum.Parse<BarEdge>(tag) },
             _ => Bar
         });
@@ -136,7 +143,8 @@ public partial class Dashboard
     private void BarSlider(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_filling || !IsInitialized) return;
-        ChangeBar(sender == BarScaleSlider ? Bar with { Scale = (int)Math.Round(e.NewValue) }
+        ChangeBar(sender == TaskbarSlider ? Bar with { TaskbarPosition = (int)Math.Round(e.NewValue) }
+            : sender == BarScaleSlider ? Bar with { Scale = (int)Math.Round(e.NewValue) }
             : Bar with { Opacity = (int)Math.Round(e.NewValue) });
     }
 
@@ -150,5 +158,5 @@ public partial class Dashboard
     }
 
     private void BarResetClick(object sender, RoutedEventArgs e) =>
-        ChangeBar(Bar with { X = null, Y = null, Edge = BarEdge.Top, Locked = false, PassThrough = false, Enabled = true });
+        ChangeBar(Bar with { X = null, Y = null, TaskbarPosition = null, Edge = BarEdge.Top, Locked = false, PassThrough = false, Enabled = true });
 }

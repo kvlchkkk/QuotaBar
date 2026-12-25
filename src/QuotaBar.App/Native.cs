@@ -84,6 +84,12 @@ internal static class Native
     internal static extern nint SetStyle(nint window, int index, nint style);
     [DllImport("user32.dll")]
     internal static extern nint GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern nint FindWindowEx(nint parent, nint after, string className, string? title);
+    [DllImport("user32.dll")]
+    internal static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")]
+    internal static extern nint GetWindow(nint window, uint command);
     [DllImport("user32.dll")]
     internal static extern nint GetShellWindow();
     [DllImport("user32.dll")]
