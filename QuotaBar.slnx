@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/QuotaBar.App/QuotaBar.App.csproj" />
     <Project Path="src/QuotaBar.Application/QuotaBar.Application.csproj" />
     <Project Path="src/QuotaBar.Domain/QuotaBar.Domain.csproj" />
     <Project Path="src/QuotaBar.Providers/QuotaBar.Providers.csproj" />
@@ -7,5 +8,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/QuotaBar.Tests/QuotaBar.Tests.csproj" />
+    <Project Path="tests/QuotaBar.UiTests/QuotaBar.UiTests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>QuotaBar</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/QuotaBar.ico</ApplicationIcon>
+    <Version>0.4.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../QuotaBar.Storage/QuotaBar.Storage.csproj" />
+    <ProjectReference Include="../QuotaBar.Providers/QuotaBar.Providers.csproj" />
+  </ItemGroup>
+</Project>

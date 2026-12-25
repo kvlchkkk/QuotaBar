@@ -2,6 +2,10 @@
 *.py text eol=lf
 *.cs text eol=lf
 *.csproj text eol=lf
+*.xaml text eol=lf
+*.manifest text eol=lf
+*.ico binary
+*.png binary
 *.slnx text eol=lf
 *.props text eol=lf
 packages.lock.json text eol=lf
