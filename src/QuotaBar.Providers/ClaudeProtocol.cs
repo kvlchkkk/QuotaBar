@@ -1,15 +1,20 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using QuotaBar.Application;
 using QuotaBar.Domain;
 
 namespace QuotaBar.Providers;
 
-public sealed record ClaudeWindow(decimal Used, DateTimeOffset Reset)
+// An untouched window has no reset time yet. It starts with the first message.
+public sealed record ClaudeWindow(decimal Used, DateTimeOffset? Reset)
 {
-    public bool Valid(DateTimeOffset at, TimeSpan span) =>
-        Used is >= 0 and <= 100 && Reset > at && Reset - at <= span + TimeSpan.FromMinutes(5);
+    public bool Valid(DateTimeOffset at, TimeSpan span) => Used is >= 0 and <= 100 &&
+        (Reset is { } reset ? reset > at && reset - at <= span + TimeSpan.FromMinutes(5) : Used == 0);
 }
+
+public sealed record ClaudeReading(ClaudeLimits? Limits, ReadError Error = ReadError.None);
 
 public sealed record ClaudeLimits(ClaudeWindow? Short, ClaudeWindow? Weekly)
 {
@@ -40,6 +45,38 @@ public sealed record ClaudeLimits(ClaudeWindow? Short, ClaudeWindow? Weekly)
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException)
         { return null; }
+    }
+
+    // Reply to the CLI control request get_usage. Null means the line answers something else.
+    public static ClaudeReading? ParseUsage(string line, string id, DateTimeOffset now)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type) ||
+                type.GetString() != "control_response" || !root.TryGetProperty("response", out var reply) ||
+                !reply.TryGetProperty("request_id", out var request) || request.GetString() != id) return null;
+            if (!reply.TryGetProperty("subtype", out var status) || status.GetString() != "success")
+                return new(null, ReadError.Incompatible);
+            if (!reply.TryGetProperty("response", out var body) ||
+                !body.TryGetProperty("rate_limits", out var limits) || limits.ValueKind != JsonValueKind.Object)
+                return new(null, ReadError.Unavailable);
+            ClaudeWindow? Read(string key)
+            {
+                if (!limits.TryGetProperty(key, out var item) || item.ValueKind != JsonValueKind.Object ||
+                    !item.TryGetProperty("utilization", out var used) || used.ValueKind != JsonValueKind.Number) return null;
+                var spent = Math.Clamp(used.GetDecimal(), 0, 100);
+                if (!item.TryGetProperty("resets_at", out var reset) || reset.ValueKind == JsonValueKind.Null)
+                    return spent == 0 ? new(0, null) : null;
+                var at = DateTimeOffset.Parse(reset.GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+                return at <= now ? null : new(spent, at);
+            }
+            var value = new ClaudeLimits(Read("five_hour"), Read("seven_day"));
+            return value.Valid(now) ? new(value) : new(null, ReadError.InvalidData);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException)
+        { return new(null, ReadError.InvalidData); }
     }
 
     public static string? Owner(string json, Guid key)

@@ -31,6 +31,7 @@ public partial class Dashboard
         bool edit = card.Manual && !card.ClaudeLinked;
         _expanded = edit ? null : key;
         ShowHome();
+        if (edit && card.Live && card.Short.Remaining == null && card.Weekly.Remaining == null && OpenAccount(key)) return;
         if (edit) EditManual(card);
         else FocusCard(key);
     }

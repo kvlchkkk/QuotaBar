@@ -200,7 +200,7 @@ public partial class Dashboard : UserControl, IDisposable
         if (_busy || _closed) return;
         if (_session is LiveSession { ClaudeDue: true } linked && !ManagingAccounts && !_storageFault)
         {
-            _ = RunAsync(linked.ImportClaudeAsync);
+            _ = RunAsync(() => linked.ImportClaudeAsync());
             return;
         }
         if (_background && _session is LiveSession { BackgroundDue: true } && ActiveRecently() &&

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using QuotaBar.Application;
 using QuotaBar.Providers;
 
 namespace QuotaBar.App;
@@ -16,15 +17,74 @@ internal static class ClaudeBridge
     internal static string Settings => Path.Combine(Config, "settings.json");
     internal static string Inbox(string root) => Path.Combine(root, "claude-event.local.json");
 
+    private static ProcessStartInfo Command(string folder, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(Cli, arguments)
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder,
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+            StandardInputEncoding = new System.Text.UTF8Encoding(false), StandardOutputEncoding = System.Text.Encoding.UTF8
+        };
+        // API keys or an outer Claude session must not replace the subscription sign-in.
+        // CLAUDE_CONFIG_DIR stays unset on purpose. Even with the default path it makes the CLI read
+        // ~/.claude/.claude.json, which lacks the account saved by a normal sign-in to ~/.claude.json.
+        foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("ANTHROPIC_", StringComparison.OrdinalIgnoreCase)
+            || k.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase)).ToArray()) start.Environment.Remove(key);
+        return start;
+    }
+
+    internal static bool Installed => File.Exists(Cli);
+
+    // Control requests only. No user message is ever written, so the model cannot be called.
+    // Safe mode also keeps the user's hooks, plugins and MCP servers from starting.
+    internal static async Task<ClaudeReading> UsageAsync(CancellationToken token)
+    {
+        if (!Installed) return new(null, ReadError.Unavailable);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        Directory.CreateDirectory(PersonalFiles.Root);
+        using var app = new Process
+        {
+            StartInfo = Command(PersonalFiles.Root, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
+                "--verbose", "--no-session-persistence", "--safe-mode", "--tools", "")
+        };
+        bool started = false;
+        try
+        {
+            started = app.Start();
+            _ = app.StandardError.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
+            await app.StandardInput.WriteAsync(
+                """{"type":"control_request","request_id":"init","request":{"subtype":"initialize"}}""" + "\n" +
+                """{"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}""" + "\n");
+            await app.StandardInput.FlushAsync(timeout.Token);
+            while (await app.StandardOutput.ReadLineAsync(timeout.Token) is string line)
+                if (ClaudeLimits.ParseUsage(line, "usage", DateTimeOffset.UtcNow) is { } reading) return reading;
+            return new(null, ReadError.Unavailable);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or OperationCanceledException)
+        {
+            token.ThrowIfCancellationRequested();
+            return new(null, ex is OperationCanceledException ? ReadError.Timeout : ReadError.Unavailable);
+        }
+        finally
+        {
+            try
+            {
+                if (started)
+                {
+                    app.StandardInput.Close();
+                    if (!app.WaitForExit(0)) app.Kill(true);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
+    }
+
     internal static async Task<string?> IdentityAsync(Guid key, CancellationToken token)
     {
-        if (!File.Exists(Cli)) return null;
-        var start = new ProcessStartInfo(Cli, "auth status --json")
-        {
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Home,
-            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true
-        };
-        start.Environment["CLAUDE_CONFIG_DIR"] = Config;
+        if (!Installed) return null;
+        var start = Command(Home, "auth", "status", "--json");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(7));
         using var app = new Process { StartInfo = start };

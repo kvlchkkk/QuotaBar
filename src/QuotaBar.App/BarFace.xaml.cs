@@ -57,7 +57,7 @@ public partial class BarFace : UserControl
         AutomationProperties.SetName(Options, (string)Options.ToolTip);
         Grip.ToolTip = options.FixedPosition ? T("Положение закреплено", "Position locked") : T("Перетащите полосу", "Drag to move");
         Grip.Cursor = options.FixedPosition ? Cursors.Arrow : Cursors.SizeAll;
-        if (!appearanceChanged && _options?.Vertical == options.Vertical && _options.Docked == options.Docked && _options.Mode == options.Mode && _options.Group == options.Group
+        if (!appearanceChanged && _options?.Vertical == options.Vertical && _options.Docked == options.Docked && _options.FixedPosition == options.FixedPosition && _options.Mode == options.Mode && _options.Group == options.Group
             && _folded == folded && _cells.SequenceEqual(cells)) return;
         _options = options;
         _cells = cells;
@@ -66,9 +66,13 @@ public partial class BarFace : UserControl
         Grip.Width = vertical ? double.NaN : 21;
         Grip.Height = vertical ? 20 : double.NaN;
         Dots.LayoutTransform = new RotateTransform(vertical ? 90 : 0);
-        Options.Width = vertical ? double.NaN : 31;
+        // The taskbar leaves about 44 units of height, so spend them on text instead of padding.
+        Frame.Padding = options.Docked ? new Thickness(3, .5, 3, .5) : new Thickness(5);
+        Frame.CornerRadius = new CornerRadius(options.Docked ? 9 : 14);
+        Options.Width = vertical ? double.NaN : options.Docked ? 26 : 31;
         Options.Height = vertical ? 28 : double.NaN;
         Grip.Visibility = Tiles.Visibility = folded ? Visibility.Collapsed : Visibility.Visible;
+        if (options.Docked && options.FixedPosition) Grip.Visibility = Visibility.Collapsed;
         Tiles.Children.Clear();
         if (folded)
         {

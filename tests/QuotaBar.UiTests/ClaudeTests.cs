@@ -14,10 +14,13 @@ public sealed class ClaudeTests : IDisposable
     private readonly LiveSessionTests.Clock _clock = new();
     private readonly LocalProfiles _profiles = new([], Guid.NewGuid(), "Claude", new string('A', 64), Guid.NewGuid());
     private string? _owner = new string('A', 64);
+    private ClaudeReading _usage = new(null);
+    private int _polls;
     private string Database => Path.Combine(_root.FullName, "q.sqlite3");
     private LiveSession Open() => new(_profiles, Database, _clock)
     {
-        ClaudeIdentity = (_, _) => Task.FromResult(_owner)
+        ClaudeIdentity = (_, _) => Task.FromResult(_owner),
+        ClaudeUsage = _ => { _polls++; return Task.FromResult(_usage); }
     };
     public void Dispose() => _root.Delete(true);
 
@@ -57,6 +60,57 @@ public sealed class ClaudeTests : IDisposable
         var bar = BarCell.Build(BoardModel.Build(session, true, false), new(Group: BarGroup.Claude), true);
         Assert.Equal(78.5m, Assert.Single(bar).Main.Remaining);
         Assert.Contains("Claude Code", bar[0].Hint);
+    }
+
+    private string Usage(string shortWindow, string type = "success") =>
+        """{"type":"control_response","response":{"subtype":"TYPE","request_id":"usage","response":{"rate_limits":{"five_hour":SHORT,"seven_day":{"utilization":86,"resets_at":"WEEK"},"seven_day_opus":null}}}}"""
+            .Replace("TYPE", type).Replace("SHORT", shortWindow).Replace("WEEK", _clock.Time.AddDays(4).ToString("O"));
+
+    [Fact]
+    public void UsageReplyKeepsUntouchedWindowAndRejectsForeignLines()
+    {
+        var now = _clock.Time;
+        string active = $$"""{"utilization":77,"resets_at":"{{now.AddHours(3):O}}"}""";
+        var full = ClaudeLimits.ParseUsage(Usage(active), "usage", now)!;
+        Assert.Equal(77, full.Limits!.Short!.Used);
+        Assert.Equal(now.AddHours(3), full.Limits.Short.Reset);
+        Assert.Equal(86, full.Limits.Weekly!.Used);
+        var idle = ClaudeLimits.ParseUsage(Usage("""{"utilization":0,"resets_at":null}"""), "usage", now)!;
+        Assert.Equal(new ClaudeWindow(0, null), idle.Limits!.Short);
+        Assert.Null(ClaudeLimits.ParseUsage(Usage("null"), "usage", now)!.Limits!.Short);
+        Assert.Null(ClaudeLimits.ParseUsage(Usage(active), "other", now));
+        Assert.Null(ClaudeLimits.ParseUsage("""{"type":"system"}""", "usage", now));
+        Assert.Equal(ReadError.Incompatible, ClaudeLimits.ParseUsage(Usage(active, "error"), "usage", now)!.Error);
+        Assert.Equal(ReadError.InvalidData, ClaudeLimits.ParseUsage("{", "usage", now)!.Error);
+    }
+
+    [Fact]
+    public async Task DirectUsageWorksWithoutStatusLineAndSurvivesFailure()
+    {
+        _usage = new(new(new(0, null), new(86, _clock.Time.AddDays(4))));
+        using var session = Open();
+        await session.InitializeAsync();
+        Assert.Equal(0, _polls);
+        Assert.True(session.ClaudeDue);
+        await session.RefreshAsync();
+        Card Read() => Assert.Single(BoardModel.Build(session, true, false).Cards);
+        Assert.Equal(100m, Read().Short.Remaining);
+        Assert.Equal(14m, Read().Weekly.Remaining);
+        await session.RefreshAsync();
+        Assert.Equal(1, _polls);
+        Assert.False(session.ClaudeDue);
+        _clock.Time = _clock.Time.AddMinutes(5);
+        Assert.True(session.ClaudeDue);
+        _usage = new(null, ReadError.Timeout);
+        await session.ImportClaudeAsync();
+        Assert.Equal("Timeout", Read().Note);
+        Assert.Equal(14m, Read().Weekly.Remaining);
+        Assert.False(session.ClaudeDue);
+        _clock.Time = _clock.Time.AddMinutes(5);
+        _owner = new string('B', 64);
+        await session.ImportClaudeAsync();
+        Assert.Equal(2, _polls);
+        Assert.Null(Read().Weekly.Remaining);
     }
 
     [Fact]

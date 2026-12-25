@@ -28,16 +28,16 @@
                 </StackPanel>
             </DataTemplate>
             <DataTemplate x:Key="TileTaskbar">
-                <StackPanel MinWidth="94" Margin="4,0">
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="11" Height="15" MaxWidth="94"
+                <StackPanel MinWidth="124" Margin="7,0">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Height="17" MaxWidth="132"
                                TextAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
-                    <StackPanel Orientation="Horizontal" Height="16" HorizontalAlignment="Center">
-                        <TextBlock Text="{DynamicResource DockShort}" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,0,3,0"/>
+                    <StackPanel Orientation="Horizontal" Height="22" HorizontalAlignment="Center">
+                        <TextBlock Text="{DynamicResource DockShort}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,2,3,0"/>
                         <Label DataContext="{Binding Profile.Short}" Content="{Binding Text}" Style="{StaticResource MetricColor}"
-                               FontSize="12" FontWeight="SemiBold" Padding="0"/>
-                        <TextBlock Text="{DynamicResource DockWeek}" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="9,0,3,0"/>
+                               FontSize="17" FontWeight="Bold" Padding="0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource DockWeek}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="10,2,3,0"/>
                         <Label DataContext="{Binding Profile.Weekly}" Content="{Binding Text}" Style="{StaticResource MetricColor}"
-                               FontSize="12" FontWeight="SemiBold" Padding="0"/>
+                               FontSize="17" FontWeight="Bold" Padding="0" VerticalAlignment="Center"/>
                     </StackPanel>
                 </StackPanel>
             </DataTemplate>
@@ -103,7 +103,7 @@
             </DataTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Border Background="{DynamicResource Canvas}" CornerRadius="14" BorderThickness="1" BorderBrush="{DynamicResource HeroEdge}" Padding="5">
+    <Border x:Name="Frame" Background="{DynamicResource Canvas}" CornerRadius="14" BorderThickness="1" BorderBrush="{DynamicResource HeroEdge}" Padding="5">
         <StackPanel x:Name="Strip" Orientation="Horizontal">
             <Border x:Name="Grip" Width="21" MinHeight="20" Cursor="SizeAll" Background="Transparent" CornerRadius="9">
                 <Path x:Name="Dots" Stroke="{DynamicResource Dim}" StrokeThickness="2.6" StrokeStartLineCap="Round"

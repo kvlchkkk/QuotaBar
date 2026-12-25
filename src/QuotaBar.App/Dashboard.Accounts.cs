@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using QuotaBar.Application;
 using QuotaBar.Providers;
 
 namespace QuotaBar.App;
@@ -16,13 +17,19 @@ public partial class Dashboard
 
     private void ManageClick(object sender, RoutedEventArgs e)
     {
-        if (_session is not LiveSession live || _busy || _storageFault) return;
-        _editing = live.Profiles.Codex.FirstOrDefault()?.Key ?? live.Profiles.ClaudeKey;
-        SettingsPage.Visibility = Visibility.Collapsed;
+        if (_session is LiveSession live) OpenAccount(live.Profiles.Codex.FirstOrDefault()?.Key ?? live.Profiles.ClaudeKey);
+    }
+
+    private bool OpenAccount(Guid key)
+    {
+        if (_session is not LiveSession || _busy || _storageFault) return false;
+        _editing = key;
+        Home.Visibility = SettingsPage.Visibility = Visibility.Collapsed;
         AccountPage.Visibility = Visibility.Visible;
         RenderAccounts();
         ViewChanged?.Invoke();
         AccountsBack.Focus();
+        return true;
     }
 
     private void BackFromAccounts(object sender, RoutedEventArgs e)
@@ -90,8 +97,8 @@ public partial class Dashboard
             manual ? T("Claude · источник лимитов", "Claude · usage source") : T("Название и порядок", "Name and order");
         ClaudeConnect.Visibility = manual ? Visibility.Visible : Visibility.Collapsed;
         ClaudeConnect.Content = settings.ClaudeLink == null
-            ? T("Подключить Claude Code", "Connect Claude Code")
-            : T("Отключить Claude Code", "Disconnect Claude Code");
+            ? T("Подключить Claude", "Connect Claude")
+            : T("Отключить Claude", "Disconnect Claude");
         MoveUp.Visibility = MoveDown.Visibility = HideAccount.Visibility = ArchiveAccount.Visibility =
             ConnectionActions.Visibility = selected == null ? Visibility.Collapsed : Visibility.Visible;
         MoveUp.IsEnabled = index > 0;
@@ -111,10 +118,10 @@ public partial class Dashboard
             ? T("Выберите отдельный CODEX_HOME, в котором уже выполнен вход через Codex CLI.",
                 "Choose a separate CODEX_HOME already signed into Codex CLI.") :
             manual ? settings.ClaudeLink != null
-                ? T("Лимиты поступают после ответов Claude Code. Карандаш оставляет возможность ручного ввода.",
-                    "Limits arrive after Claude Code replies. The pencil still allows manual entry.")
-                : T("Войдите через claude auth login. Подключение добавит statusLine в настройки Claude Code, если строка свободна.",
-                    "Run claude auth login. Connecting adds a statusLine to Claude Code if it is free.") :
+                ? T("Общий расход аккаунта, включая Desktop и веб. Проверка раз в 5 минут, запросов модели нет.",
+                    "Account-wide usage including Desktop and web. Checked every 5 minutes without model requests.")
+                : T("Один раз выполните claude auth login в терминале, затем нажмите «Подключить Claude».",
+                    "Run claude auth login once in a terminal, then choose Connect Claude.") :
             T("Скрытый профиль обновляется. Архив приостанавливает проверку и сохраняет историю.",
                 "Hidden profiles still refresh. Archiving pauses checks and keeps history."));
     }
@@ -145,17 +152,24 @@ public partial class Dashboard
             var link = current.ClaudeLink ?? Guid.NewGuid();
             try
             {
-                var rollback = ClaudeBridge.Configure(ClaudeBridge.Settings, Environment.ProcessPath!, link, enable);
+                // Usage is read directly. Only a statusLine left by version 0.9 needs cleaning up.
+                var rollback = enable ? () => { }
+                    : ClaudeBridge.Configure(ClaudeBridge.Settings, Environment.ProcessPath!, link, false);
                 try { await Personal.ManageAsync(current with { ClaudeOwner = owner, ClaudeLink = enable ? link : null }); }
                 catch { rollback(); throw; }
-                RenderAccounts(enable ? T("Подключено. Перезапустите Claude Code. Ждём обычного ответа.",
-                    "Connected. Restart Claude Code and wait for a normal reply.")
+                if (enable) await Personal.ImportClaudeAsync();
+                if (_closed) return;
+                Present();
+                RenderAccounts(enable ? Personal.ClaudeError == ReadError.None
+                    ? T("Подключено. Лимиты получены.", "Connected. Limits received.")
+                    : T("Подключено, но лимиты пока недоступны. Повтор через 5 минут.",
+                        "Connected, but limits are unavailable. Retrying in 5 minutes.")
                     : T("Отключено. Доступен ручной ввод.", "Disconnected. Manual entry is available."));
             }
             catch (InvalidOperationException)
             {
-                AccountMessage.Text = T("Строка statusLine занята. Существующая команда сохранена.",
-                    "A statusLine is already configured. Its command has been preserved.");
+                AccountMessage.Text = T("Не удалось сохранить подключение. Повторите ещё раз.",
+                    "Could not save the connection. Try again.");
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
