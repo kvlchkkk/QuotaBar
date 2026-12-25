@@ -9,7 +9,7 @@ namespace QuotaBar.App;
 public partial class Dashboard : UserControl, IDisposable
 {
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
-    private DemoSession? _session;
+    private IBoardSession? _session;
     private readonly TimeProvider _clock;
     private bool _english, _privacy, _compact, _reverse, _busy, _closed;
     private Palette _palette;
@@ -24,7 +24,7 @@ public partial class Dashboard : UserControl, IDisposable
     internal event Action? ClockChanged;
     internal PanelShortcut? Shortcut { get; set; }
     private bool _shortcutFailed, _trayMissing;
-    public double PreferredHeight => SettingsPage.Visibility == Visibility.Visible ? 720 :
+    public double PreferredHeight => SettingsPage.Visibility == Visibility.Visible ? _session is LiveSession ? 570 : 720 :
         Editor.Visibility == Visibility.Visible ? 332 :
         (_compact ? 426 : 704) + (_expanded.HasValue ? 100 : 0);
 
@@ -43,6 +43,15 @@ public partial class Dashboard : UserControl, IDisposable
     private void ApplyAppearance()
     {
         Appearance.Apply(Resources, _palette, _english);
+        if (_session is LiveSession)
+        {
+            Resources["DemoLabel"] = _english ? "LOCAL" : "ЛОКАЛЬНО";
+            Resources["ManualHelp"] = _english ? "Enter the remaining percentages from Claude. Saved on this PC."
+                : "Введите остатки из Claude. Значения сохраняются на этом компьютере.";
+            Resources["DemoHelp"] = _english
+                ? "Three local Codex profiles. Opening refreshes after 5 minutes. Claude is updated manually."
+                : "Три профиля Codex. При открытии обновляем данные старше 5 минут. Остатки Claude введите вручную.";
+        }
         ShowShellStatus();
     }
 
@@ -85,6 +94,22 @@ public partial class Dashboard : UserControl, IDisposable
         if (!_closed) _timer.Start();
     }
 
+    internal async Task StartLiveAsync(LiveSession live)
+    {
+        _session = live;
+        ScenarioTitle.Visibility = Scenarios.Visibility = Visibility.Collapsed;
+        ApplyAppearance();
+        await RunAsync(live.InitializeAsync);
+        if (!_closed) _timer.Start();
+    }
+
+    internal Task RefreshLiveAsync() => _session is LiveSession live ? RunAsync(async () =>
+    {
+        var refresh = live.RefreshAsync();
+        Present();
+        await refresh;
+    }) : Task.CompletedTask;
+
     private async Task RunAsync(Func<Task> work)
     {
         if (_busy || _closed) return;
@@ -95,16 +120,22 @@ public partial class Dashboard : UserControl, IDisposable
             await work();
             if (!_closed) Present();
         }
+        catch (OperationCanceledException) when (_closed) { }
         catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or ArgumentException)
         {
+            if (_closed) return;
             ShowHome();
-            Status.Text = _english ? "Could not load demo" : "Ошибка загрузки демо";
+            Status.SetCurrentValue(TextBlock.TextProperty, _english ? "Data unavailable" : "Ошибка чтения данных");
         }
         finally
         {
             _busy = false;
             if (_closed) _session?.Dispose();
-            else RefreshButton.IsEnabled = SaveButton.IsEnabled = SettingsPage.IsEnabled = true;
+            else
+            {
+                SaveButton.IsEnabled = SettingsPage.IsEnabled = true;
+                UpdateRefreshButton();
+            }
         }
     }
 
@@ -129,8 +160,20 @@ public partial class Dashboard : UserControl, IDisposable
     private void Present()
     {
         if (_session == null) return;
+        UpdateRefreshButton();
         DataContext = Snapshot();
-        Signal.SetResourceReference(ShapeFill, _session.Scenario is Scenario.Offline or Scenario.Stale ? "Mid" : "Good");
+        var warning = _session is DemoSession { Scenario: Scenario.Offline or Scenario.Stale }
+            || _session is LiveSession live && (live.Reading || !live.Complete);
+        Signal.SetResourceReference(ShapeFill, warning ? "Mid" : "Good");
+    }
+
+    private void UpdateRefreshButton()
+    {
+        int wait = (_session as LiveSession)?.WaitSeconds ?? 0;
+        RefreshButton.IsEnabled = !_busy && wait == 0;
+        if (_session is LiveSession)
+            Resources["Refresh"] = wait > 0 ? (_english ? $"Wait {wait}s" : $"Пауза {wait} с")
+                : (_english ? "Refresh" : "Обновить");
     }
 
     private static readonly DependencyProperty ShapeFill = System.Windows.Shapes.Shape.FillProperty;
@@ -306,6 +349,7 @@ public partial class Dashboard : UserControl, IDisposable
     private async void RefreshClick(object sender, RoutedEventArgs e)
     {
         if (_session == null) return;
+        if (_session is LiveSession) { await RefreshLiveAsync(); return; }
         await RunAsync(async () =>
         {
             await Task.Delay(280);
@@ -347,6 +391,7 @@ public partial class Dashboard : UserControl, IDisposable
         _closed = true;
         _timer.Stop();
         _timer.Tick -= Tick;
+        if (_session is LiveSession live) live.Cancel();
         if (!_busy) _session?.Dispose();
     }
 }

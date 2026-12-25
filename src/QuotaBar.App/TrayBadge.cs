@@ -10,10 +10,11 @@ internal readonly record struct TrayBadge(int? Percent, string Tip)
         var quota = new[] { card.Short, card.Weekly }
             .Where(m => m.Remaining.HasValue).OrderBy(m => m.Remaining).FirstOrDefault();
         var name = card.Alias.Length > 26 ? card.Alias[..25] + "…" : card.Alias;
-        string demo = english ? "Demo" : "Демо";
+        string demo = card.Live ? english ? "Local" : "Локально" : english ? "Demo" : "Демо";
         string reset = english ? "Reset" : "Сброс";
         string line = quota == null ? "—  " + card.Note :
             $"{quota.Label} · {quota.Text}   {reset} {quota.Date}";
+        if (quota != null && card.Note.Length > 0) line += " · " + card.Note;
         string tip = $"QuotaBar · {demo} · {card.Service} · {name}\n{line}\n{card.Source}";
         return new(quota?.Remaining is decimal value ? (int)Math.Clamp(Math.Floor(value), 0, 100) : null,
             tip.Length <= 127 ? tip : tip[..126] + "…");

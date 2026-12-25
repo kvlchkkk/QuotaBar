@@ -36,14 +36,14 @@ public sealed class StorageTests : IDisposable
             await db.AppendAsync(Batch(2, new WindowChange(Demo.Short, new(Used: 35))));
         }
         // v1 is the same normalized journal without the materialized latest table.
-        Execute("DROP TABLE latest; PRAGMA user_version=1;");
+        Execute("DROP TABLE sync_failure; DROP TABLE latest; PRAGMA user_version=1;");
         using (var db = SqliteQuotaStore.OpenPersonal(FileName))
         {
             var latest = Assert.Single(await db.CurrentAsync());
             Assert.Equal(65m, latest.Change.RemainingPercent);
             Assert.Equal(_time.AddMinutes(2), latest.ObservedAt);
         }
-        Assert.Equal(2, Execute("PRAGMA user_version"));
+        Assert.Equal(3, Execute("PRAGMA user_version"));
         Assert.Equal(2, Execute("SELECT count(*) FROM observations"));
         Assert.Equal(1, Execute("SELECT count(*) FROM latest"));
     }

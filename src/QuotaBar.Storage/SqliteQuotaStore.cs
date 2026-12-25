@@ -57,7 +57,7 @@ public sealed class SqliteQuotaStore : IQuotaStore, IDisposable
         using var tx = _connection.BeginTransaction();
         using var read = Command("PRAGMA user_version", tx);
         var version = Convert.ToInt32(read.ExecuteScalar());
-        if (version is < 0 or > 2)
+        if (version is < 0 or > 3)
             throw new InvalidDataException("Unsupported QuotaBar schema.");
         if (version == 0)
         {
@@ -95,8 +95,46 @@ public sealed class SqliteQuotaStore : IQuotaStore, IDisposable
                 """, tx);
             upgrade.ExecuteNonQuery();
         }
+        if (version < 3)
+        {
+            using var upgrade = Command("""
+                CREATE TABLE sync_failure (binding TEXT PRIMARY KEY, payload TEXT NOT NULL) WITHOUT ROWID;
+                PRAGMA user_version = 3;
+                """, tx);
+            upgrade.ExecuteNonQuery();
+        }
         tx.Commit();
     }
+
+    public Task<RefreshResult[]> FailuresAsync(CancellationToken token = default) =>
+        RunAsync(() =>
+        {
+            using var command = Command("SELECT payload FROM sync_failure");
+            using var reader = command.ExecuteReader();
+            var failures = new List<RefreshResult>();
+            while (reader.Read())
+                failures.Add(JsonSerializer.Deserialize<RefreshResult>(reader.GetString(0))
+                    ?? throw new InvalidDataException("Invalid sync status."));
+            return failures.ToArray();
+        }, token);
+
+    public Task SaveResultsAsync(IEnumerable<RefreshResult> results, CancellationToken token = default) =>
+        RunAsync(() =>
+        {
+            using var tx = _connection.BeginTransaction();
+            foreach (var result in results)
+            {
+                token.ThrowIfCancellationRequested();
+                using var command = Command(result.Error == ReadError.None
+                    ? "DELETE FROM sync_failure WHERE binding=$binding"
+                    : "INSERT OR REPLACE INTO sync_failure(binding,payload) VALUES ($binding,$data)", tx);
+                command.Parameters.AddWithValue("$binding", result.BindingId.ToString("N"));
+                if (result.Error != ReadError.None) command.Parameters.AddWithValue("$data", JsonSerializer.Serialize(result));
+                command.ExecuteNonQuery();
+            }
+            tx.Commit();
+            return 0;
+        }, token);
 
     // Keys are internal value objects. Payloads contain normalized observations only.
     public Task<int> AppendAsync(ObservationBatch batch, CancellationToken cancellation = default) =>

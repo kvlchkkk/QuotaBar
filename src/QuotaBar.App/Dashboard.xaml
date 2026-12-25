@@ -254,8 +254,8 @@
                                  AutomationProperties.Name="{DynamicResource Shortcut}"/>
                     </DockPanel>
                     <TextBlock x:Name="ShortcutInfo" Margin="0,0,0,16" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
-                    <TextBlock Text="{DynamicResource Scenario}" FontWeight="SemiBold"/>
-                    <UniformGrid Columns="2" Margin="0,9,0,20">
+                    <TextBlock x:Name="ScenarioTitle" Text="{DynamicResource Scenario}" FontWeight="SemiBold"/>
+                    <UniformGrid x:Name="Scenarios" Columns="2" Margin="0,9,0,20">
                         <RadioButton x:Name="Standard" Content="{DynamicResource Standard}" Tag="Standard" GroupName="Scenario" Click="OptionClick" Height="36" Margin="2" />
                         <RadioButton x:Name="Offline" Content="{DynamicResource Offline}" Tag="Offline" GroupName="Scenario" Click="OptionClick" Height="36" Margin="2" />
                         <RadioButton x:Name="Exhausted" Content="{DynamicResource Exhausted}" Tag="Exhausted" GroupName="Scenario" Click="OptionClick" Height="36" Margin="2" />

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="QuotaBar.Tests" />
     <ProjectReference Include="../QuotaBar.Application/QuotaBar.Application.csproj" />
   </ItemGroup>
 </Project>

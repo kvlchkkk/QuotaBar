@@ -9,7 +9,7 @@ namespace QuotaBar.App;
 public enum Scenario { Standard, Offline, Exhausted, Stale, Missing, Extended }
 
 // This is the only composition root for the prototype. No live adapters or file paths.
-public sealed class DemoSession : IDisposable
+public sealed class DemoSession : IBoardSession
 {
     private readonly SqliteQuotaStore _store = SqliteQuotaStore.OpenDemo();
     private readonly CancellationTokenSource _stop = new();

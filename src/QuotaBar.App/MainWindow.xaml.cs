@@ -12,6 +12,7 @@ namespace QuotaBar.App;
 public partial class MainWindow : Window
 {
     private readonly bool _smoke;
+    private readonly LiveSession? _live;
     private nint _hwnd;
     private HwndSource? _source;
     private TrayIcon? _tray;
@@ -23,10 +24,12 @@ public partial class MainWindow : Window
     private long _lastDismissed, _lastSelection;
     internal bool TrayReady => _tray?.Registered == true;
 
-    internal MainWindow(bool smoke)
+    internal MainWindow(bool smoke, LiveSession? live = null)
     {
         _smoke = smoke;
+        _live = live;
         InitializeComponent();
+        if (live != null) Title = "QuotaBar";
         if (smoke)
         {
             Opacity = 0;
@@ -70,15 +73,19 @@ public partial class MainWindow : Window
     private async void Start(object sender, RoutedEventArgs e)
     {
         Loaded -= Start;
-        await Board.StartAsync();
+        if (_live == null) await Board.StartAsync();
+        else await Board.StartLiveAsync(_live);
         if (_quitting) return;
         if (_smoke)
         {
             UpdateLayout();
+            if (_live != null) await Board.RefreshLiveAsync();
             bool ready = Board.DataContext is BoardModel { Cards.Length: 4 } board &&
                 board.Cards.Count(c => c.Manual) == 1 &&
-                board.Cards.All(c => c.Short.Remaining != null && c.Weekly.Remaining != null);
-            System.Windows.Application.Current.Shutdown(ready ? 0 : 1);
+                board.Cards.Where(c => !c.Manual || _live == null).All(c =>
+                    c.Short.Remaining != null && c.Weekly.Remaining != null);
+            if (_live != null) ready &= _live.Complete;
+            System.Windows.Application.Current.Shutdown(!ready ? 1 : _live is { Overlap: <= 0 } ? 4 : 0);
             return;
         }
         if (_tray?.Registered != true) TrayAvailable(false);
@@ -86,6 +93,7 @@ public partial class MainWindow : Window
         if (_tray?.Anchor() is Point anchor) _anchor = anchor;
         ResizeBoard();
         Board.FocusPanel();
+        if (_live != null) await Board.RefreshLiveAsync();
     }
 
     private void TrayAvailable(bool available)
@@ -99,7 +107,7 @@ public partial class MainWindow : Window
 
     private void UpdateTray(BoardModel? snapshot = null)
     {
-        if (_quitting || _tray == null || (snapshot ?? Board.DataContext) is not BoardModel model) return;
+        if (_quitting || _tray == null || (snapshot ?? Board.DataContext) is not BoardModel { Cards.Length: > 0 } model) return;
         var card = model.Cards.FirstOrDefault(c => c.Slot == _slot) ?? model.Cards.First(c => c.Slot == 0);
         _slot = card.Slot;
         int size = Math.Clamp(GetSystemMetricsForDpi(49, GetDpiForWindow(_hwnd)), 16, 64);
@@ -188,6 +196,7 @@ public partial class MainWindow : Window
         SetForegroundWindow(_hwnd);
         Activate();
         Board.FocusPanel();
+        if (_live?.Due == true) _ = Board.RefreshLiveAsync();
     }
 
     private void RememberPosition()
