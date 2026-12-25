@@ -131,6 +131,34 @@ public sealed class ShellTests
 
     [DesktopFact]
     [Trait("Category", "Desktop")]
+    public Task SignInLaunchHidesOnlyAfterTrayIsReady() => PrototypeTests.RunSta(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("QB-SignIn-");
+        var path = Path.Combine(folder.FullName, "local.sqlite3");
+        var settings = new QuotaBar.Providers.LocalProfiles([], Guid.NewGuid(), "Local");
+        var session = new LiveSession(settings, path, new LiveSessionTests.Clock(), new LiveSessionTests.FixtureProvider());
+        var panel = new MainWindow(false, session, true);
+        try
+        {
+            Assert.False(panel.ShowActivated);
+            Assert.Equal(0d, panel.Opacity);
+            panel.Show();
+            for (int i = 0; i < 80 && (panel.IsVisible || !panel.TrayReady); i++) await Task.Delay(50);
+            Assert.True(panel.TrayReady);
+            Assert.False(panel.IsVisible);
+            Assert.Equal(1d, panel.Opacity);
+            Assert.True(Assert.Single(panel.Board.Snapshot()!.Cards).Manual);
+        }
+        finally
+        {
+            panel.Quit();
+            if (File.Exists(path)) File.Delete(path);
+            folder.Delete();
+        }
+    });
+
+    [DesktopFact]
+    [Trait("Category", "Desktop")]
     public Task DesktopTrayRoundTrip()
     {
         return PrototypeTests.RunSta(async () =>

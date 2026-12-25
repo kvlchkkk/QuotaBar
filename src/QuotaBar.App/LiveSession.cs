@@ -45,6 +45,31 @@ internal static class PersonalFiles
 
     internal static LocalProfiles Load() =>
         JsonSerializer.Deserialize<LocalProfiles>(File.ReadAllBytes(Settings)) ?? throw new InvalidDataException();
+
+    internal static void Save<T>(string file, T value, bool overwrite = true)
+    {
+        var folder = Path.GetDirectoryName(file)!;
+        Directory.CreateDirectory(folder);
+        var temp = Path.Combine(folder, Guid.NewGuid() + ".tmp");
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, value);
+                stream.Flush(true);
+            }
+            File.Move(temp, file, overwrite);
+        }
+        finally { File.Delete(temp); }
+    }
+
+    internal static LocalProfiles LoadOrCreate()
+    {
+        if (File.Exists(Settings)) return Load();
+        var initial = new LocalProfiles([], Guid.NewGuid(), "Claude");
+        Save(Settings, initial, false);
+        return initial;
+    }
 }
 
 internal sealed class LiveSession : IBoardSession
@@ -52,8 +77,13 @@ internal sealed class LiveSession : IBoardSession
     private readonly TimeProvider _clock;
     private readonly CancellationTokenSource _stop = new();
     private readonly SqliteQuotaStore _store;
-    private readonly QuotaMonitor _monitor;
-    private readonly CodexProvider? _codex;
+    private QuotaMonitor _monitor;
+    private CodexProvider? _codex;
+    private readonly IQuotaProvider? _testSource;
+    internal LocalProfiles Profiles { get; private set; }
+    internal string DirectoryPath { get; }
+    private string ProfileFile => Path.Combine(DirectoryPath, "profiles.local.json");
+    internal CancellationToken Lifetime => _stop.Token;
     private DateTimeOffset? _attempt;
     private bool _disposed;
     internal Catalog Catalog => _monitor.Catalog;
@@ -64,20 +94,63 @@ internal sealed class LiveSession : IBoardSession
     internal bool Reading { get; private set; }
     internal double Overlap => _codex?.OverlapMilliseconds ?? 0;
     internal bool Due => !_attempt.HasValue || Now - _attempt >= TimeSpan.FromMinutes(5) || Now < _attempt;
+    internal bool BackgroundDue => Profiles.ActiveCount > 0 && (!_attempt.HasValue ||
+        Now - _attempt >= TimeSpan.FromMinutes(15) || Now < _attempt);
     internal int WaitSeconds => _attempt.HasValue && Now >= _attempt
         ? Math.Max(0, (int)Math.Ceiling(60 - (Now - _attempt.Value).TotalSeconds)) : 0;
-    internal bool Complete => Results.Count == 3 && Results.Values.All(r => r.Error == ReadError.None)
-        && Pools.Take(3).All(p => p.Windows.Length == 2 && p.Windows.All(w =>
+    internal bool Complete => Profiles.ActiveCount > 0 && Results.Count == Profiles.ActiveCount
+        && Results.Values.All(r => r.Error == ReadError.None)
+        && Pools.Take(Profiles.ActiveCount).All(p => p.Windows.Length == 2 && p.Windows.All(w =>
             w.Origin == Origin.Provider && w.CurrentPercent(Now) != null && w.Change.ResetsAt > Now));
 
     internal LiveSession(LocalProfiles settings, string database, TimeProvider clock, IQuotaProvider? source = null)
     {
         _clock = clock;
+        _testSource = source;
+        Profiles = settings;
+        DirectoryPath = Path.GetDirectoryName(database)!;
         var catalog = settings.Catalog();
         source ??= new CodexProvider(settings, clock);
         _codex = source as CodexProvider;
         _store = SqliteQuotaStore.OpenPersonal(database);
         _monitor = new(catalog, [source], _store, clock, TimeSpan.FromMinutes(15), _stop.Token);
+    }
+
+    internal async Task ManageAsync(LocalProfiles next, bool eraseHistory = false)
+    {
+        if (Reading || next.ClaudeKey != Profiles.ClaudeKey) throw new InvalidOperationException();
+        var catalog = next.Catalog();
+        var removed = Profiles.Codex.SingleOrDefault(p => next.Codex.All(n => n.Key != p.Key));
+        if (Profiles.Codex.Any(p => next.Codex.Any(n => n.Key == p.Key && n.Stamp != p.Stamp)))
+            throw new InvalidDataException("Profile owner changed.");
+        var source = _testSource ?? new CodexProvider(next, _clock);
+        var monitor = new QuotaMonitor(catalog, [source], _store, _clock, TimeSpan.FromMinutes(15), _stop.Token);
+        var failures = await _store.FailuresAsync(_stop.Token);
+        var pools = await monitor.SnapshotAsync(_stop.Token);
+        var results = failures.Concat(Results.Values).DistinctBy(r => r.BindingId)
+            .Where(r => catalog.PollTargets.Any(b => b.Id == r.BindingId)).ToDictionary(r => r.BindingId);
+        if (source is CodexProvider provider)
+            foreach (var result in results.Values) provider.RestoreFailure(result);
+        _stop.Token.ThrowIfCancellationRequested();
+        PersonalFiles.Save(ProfileFile, next);
+        try
+        {
+            if (removed != null)
+                await _store.ForgetAsync(new PoolKey("openai", removed.Key, removed.Key, "plan"),
+                    removed.Key, eraseHistory, _stop.Token);
+        }
+        catch
+        {
+            PersonalFiles.Save(ProfileFile, Profiles);
+            throw;
+        }
+        if (next.Codex.Any(n => !n.Archived && Profiles.Codex.All(p => p.Key != n.Key || p.Archived)))
+            _attempt = null;
+        Profiles = next;
+        _monitor = monitor;
+        _codex = source as CodexProvider;
+        Pools = pools;
+        Results = results;
     }
 
     public async Task InitializeAsync()
@@ -87,13 +160,13 @@ internal sealed class LiveSession : IBoardSession
             .ToDictionary(r => r.BindingId);
         foreach (var failure in Results.Values) _codex?.RestoreFailure(failure);
         Pools = await _monitor.SnapshotAsync(_stop.Token);
-        var readings = Pools.Take(3).Select(p => p.Windows.FirstOrDefault()?.ObservedAt).ToArray();
+        var readings = Pools.Take(Profiles.ActiveCount).Select(p => p.Windows.FirstOrDefault()?.ObservedAt).ToArray();
         LastRefresh = readings.Max();
     }
 
     public async Task RefreshAsync()
     {
-        if (Reading || WaitSeconds > 0) return;
+        if (Reading || WaitSeconds > 0 || Profiles.ActiveCount == 0) return;
         Reading = true;
         _attempt = Now;
         try

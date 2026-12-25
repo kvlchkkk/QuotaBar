@@ -63,6 +63,17 @@ internal static class Appearance
     private static readonly (string Key, string Ru, string En)[] Labels =
     [
         ("DemoLabel", "ДЕМО", "DEMO"), ("Settings", "Настройки", "Settings"),
+        ("Manage", "Управление аккаунтами", "Manage accounts"), ("ManageTitle", "Аккаунты", "Accounts"),
+        ("AddCodex", "+ Добавить Codex", "+ Add Codex"), ("NameLabel", "Название", "Name"),
+        ("Startup", "Запускать в трее при входе в Windows", "Start in tray at Windows sign-in"),
+        ("BackgroundLabel", "Обновлять Codex в фоне каждые 15 минут", "Refresh Codex in background every 15 minutes"),
+        ("Down", "Переместить ниже", "Move down"), ("Up", "Переместить выше", "Move up"),
+        ("UseIcon", "На значок", "Use in tray"), ("Remove", "Удалить", "Remove"),
+        ("Reconnect", "Переподключить папку", "Reconnect folder"),
+        ("SelectHome", "Выбрать папку CODEX_HOME", "Choose CODEX_HOME folder"),
+        ("RemoveHelp", "Убрать этот профиль из QuotaBar? Папка Codex и вход сохранятся.",
+            "Remove from QuotaBar? The Codex folder and sign-in will be preserved."),
+        ("Erase", "Удалить также историю в QuotaBar", "Also delete local QuotaBar history"),
         ("Close", "Скрыть в трей", "Hide to tray"), ("Pin", "Закрепить панель", "Pin panel"),
         ("Unpin", "Открепить панель", "Unpin panel"), ("Quit", "Выйти из QuotaBar", "Quit QuotaBar"),
         ("Shortcut", "Открыть или скрыть панель · A–Z", "Toggle panel · A–Z"),

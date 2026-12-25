@@ -135,7 +135,7 @@ internal static class TrayMenu
             AppendMenu(menu, 1, 0, T("Аккаунт на значке", "Tray account"));
             if (board.DataContext is BoardModel model)
                 foreach (var card in model.Cards.OrderBy(c => c.Slot))
-                    Item(TrayAction.Account + card.Slot, $"{card.Service} · {card.Alias}", card.Slot == selected);
+                    Item(TrayAction.Account + card.Slot, $"{card.Service} · {card.Alias.Replace("&", "&&")}", card.Slot == selected);
             Separator();
             Item(TrayAction.Exit, T("Выход", "Exit"));
             SetForegroundWindow(hwnd);

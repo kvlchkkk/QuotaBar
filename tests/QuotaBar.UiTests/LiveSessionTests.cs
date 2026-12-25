@@ -12,13 +12,13 @@ namespace QuotaBar.UiTests;
 
 public sealed class LiveSessionTests
 {
-    private sealed class Clock : TimeProvider
+    internal sealed class Clock : TimeProvider
     {
         public DateTimeOffset Time = new(2026, 12, 25, 10, 0, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Time;
     }
 
-    private sealed class FixtureProvider : IQuotaProvider
+    internal sealed class FixtureProvider : IQuotaProvider
     {
         public Origin Origin => Origin.Provider;
         public string Client => "codex";
@@ -104,18 +104,18 @@ public sealed class LiveSessionTests
         }
     });
 
-    private static void Preview(Dashboard view)
+    internal static void Preview(Dashboard view, string name = "local-fixture")
     {
         string? folder = Environment.GetEnvironmentVariable("QUOTABAR_PREVIEWS");
         if (string.IsNullOrEmpty(folder)) return;
         Directory.CreateDirectory(folder);
-        var size = new Size(492, 704);
+        var size = new Size(492, view.PreferredHeight);
         view.Measure(size);
         view.Arrange(new Rect(size));
         view.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(492, 704, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(492, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(view);
-        using var file = File.Create(Path.Combine(folder, "local-fixture.png"));
+        using var file = File.Create(Path.Combine(folder, name + ".png"));
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         encoder.Save(file);

@@ -175,6 +175,29 @@ public sealed class SqliteQuotaStore : IQuotaStore, IDisposable
             return written;
         }, cancellation);
 
+    public Task ForgetAsync(PoolKey pool, Guid bindingId, bool history, CancellationToken token = default) =>
+        RunAsync(() =>
+        {
+            if (Dataset != Dataset.Personal || bindingId == Guid.Empty || bindingId != pool.Owner ||
+                pool.Scope != bindingId || pool.Service != "openai") throw new InvalidOperationException();
+            using var tx = _connection.BeginTransaction();
+            using var command = Command("DELETE FROM sync_failure WHERE binding=$binding", tx);
+            command.Parameters.AddWithValue("$binding", bindingId.ToString("N"));
+            command.ExecuteNonQuery();
+            if (history)
+            {
+                using var purge = Command("""
+                    DELETE FROM latest WHERE pool=$pool;
+                    DELETE FROM observations WHERE pool=$pool;
+                    """, tx);
+                purge.Parameters.AddWithValue("$pool", JsonSerializer.Serialize(pool));
+                purge.ExecuteNonQuery();
+            }
+            token.ThrowIfCancellationRequested();
+            tx.Commit();
+            return 0;
+        }, token);
+
     private static void BindKey(SqliteCommand cmd, Observation item)
     {
         cmd.Parameters.AddWithValue("$pool", JsonSerializer.Serialize(item.Pool));

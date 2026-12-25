@@ -55,7 +55,8 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
             var binding = pool.Sources[0];
             bool manual = binding.Mode == CaptureMode.Manual;
             var service = manual ? "Claude" : "Codex";
-            var alias = privacy ? (manual ? "CL1" : $"C{(i > 3 ? i : i + 1)}") :
+            int number = live == null ? (i > 3 ? i : i + 1) : Array.FindIndex(live.Profiles.Codex, p => p.Key == binding.Id) + 1;
+            var alias = privacy ? (manual ? "CL1" : $"C{number}") :
                 live != null ? live.Catalog.Accounts[i].Alias : i switch
                 {
                     0 => T("Основной", "Main"),
@@ -109,7 +110,8 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
                 $"{service}, {alias}, {a.Label} {a.Text}, {b.Label} {b.Text}, {note}", live != null);
         }
 
-        var rows = session.Pools.Select(Create).ToArray();
+        var rows = session.Pools.Select(Create).Where(c => live == null ||
+            !live.Profiles.Codex.Any(p => p.Key == c.Id && p.Hidden)).ToArray();
         var next = rows.SelectMany(card => new[] { (card, meter: card.Short), (card, meter: card.Weekly) })
             .Where(x => x.meter.Deadline > now).OrderBy(x => x.meter.Deadline).FirstOrDefault();
         var profile = next.card == null ? T("Нет срока сброса", "No reset time") :
@@ -137,10 +139,11 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
         if (live != null)
         {
             int ok = live.Results.Values.Count(r => r.Error == ReadError.None);
-            status = live.Reading ? T("Проверяем Codex…", "Checking Codex…")
+            status = live.Profiles.ActiveCount == 0 ? T("Добавьте Codex в настройках", "Add Codex in settings")
+                : live.Reading ? T("Проверяем Codex…", "Checking Codex…")
                 : live.Results.Count == 0 ? T("Локальные данные", "Local data")
                 : ok == 0 ? T("Codex · нет новых данных", "Codex · no new data")
-                : $"Codex · {ok}/3 · {last}";
+                : $"Codex · {ok}/{live.Profiles.ActiveCount} · {last}";
         }
         return new(rows, profile, TimeLeft(end), Date(end), fraction, status);
     }

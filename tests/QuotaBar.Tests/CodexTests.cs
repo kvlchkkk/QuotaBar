@@ -116,6 +116,27 @@ public sealed class CodexTests
     }
 
     [Fact]
+    public void AddReconnectAndArchiveRespectOwnerAndCapacity()
+    {
+        var profiles = LocalProfiles.Bind(Homes, Aliases, [Sample(1), Sample(2), Sample(3)]);
+        var home = Path.GetFullPath("fourth");
+        var four = profiles.Pair(home, "D", null, Sample(4));
+        Assert.Equal(4, four.Catalog().PollTargets.Count());
+        Assert.Throws<InvalidDataException>(() => four.Pair(Path.GetFullPath("fifth"), "Extra", null, Sample(5)));
+        Assert.Throws<InvalidDataException>(() => profiles.Pair(home, "Again", null, Sample(3)));
+        Assert.Throws<InvalidDataException>(() => profiles.Pair(home, "Duplicate", null,
+            Sample(5) with { AccountTag = Sample(2).AccountTag }));
+        var key = profiles.Codex[0].Key;
+        Assert.Throws<InvalidDataException>(() => profiles.Pair(home, "Other", key, Sample(4)));
+        var linked = profiles.Pair(home, "First", key, Sample(1));
+        Assert.Equal(key, linked.Codex[0].Key);
+        Assert.Equal(home, linked.Codex[0].Home);
+        var archived = linked with { Codex = linked.Codex.Select(p => p with { Archived = true }).ToArray() };
+        Assert.Empty(archived.Catalog().PollTargets);
+        Assert.Equal(CaptureMode.Manual, Assert.Single(archived.Catalog().Bindings).Mode);
+    }
+
+    [Fact]
     public void ChildGetsOnlyItsOwnProfileAndNoApiKey()
     {
         var info = CodexClient.Options(Homes[1], Path.GetTempPath());

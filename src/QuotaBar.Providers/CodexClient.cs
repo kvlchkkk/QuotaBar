@@ -11,13 +11,13 @@ namespace QuotaBar.Providers;
 internal sealed record ClientReading(string LoginTag, string AccountTag, string Stamp,
     DateTimeOffset Observed, ImmutableArray<WindowChange> Changes, long Sent, long Received);
 
-internal sealed class CodexClient(TimeProvider clock)
+internal sealed class CodexClient(TimeProvider clock, int participants = 3)
 {
     // Bound the wait so a failed, sleeping or rate-limited peer cannot block healthy clients.
-    private sealed class Round
+    private sealed class Round(int count)
     {
         private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _remaining = 3;
+        private int _remaining = count;
         public int Participants { get; set; }
         public void Arrive()
         {
@@ -85,9 +85,9 @@ internal sealed class CodexClient(TimeProvider clock)
         Round round;
         lock (_gate)
         {
-            if (_round == null || _round.Participants == 3 || Stopwatch.GetElapsedTime(_opened).TotalSeconds > 1)
+            if (_round == null || _round.Participants >= participants || Stopwatch.GetElapsedTime(_opened).TotalSeconds > 1)
             {
-                _round = new Round();
+                _round = new Round(participants);
                 _opened = Stopwatch.GetTimestamp();
             }
             round = _round;
@@ -131,7 +131,7 @@ internal sealed class CodexClient(TimeProvider clock)
             using var abort = token.Register(Stop);
             _ = app.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
             app.StandardInput.AutoFlush = true;
-            await Call(app, 1, "initialize", new { clientInfo = new { name = "quotabar", title = "QuotaBar", version = "0.6.0" } }, token);
+            await Call(app, 1, "initialize", new { clientInfo = new { name = "quotabar", title = "QuotaBar", version = "0.7.0" } }, token);
             await app.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"initialized","params":{}}""".AsMemory(), token);
             var before = CodexProtocol.Identity(await Call(app, 2, "account/read", new { refreshToken = false }, token));
             await ready(token);

@@ -13,6 +13,7 @@ public partial class MainWindow : Window
 {
     private readonly bool _smoke;
     private readonly LiveSession? _live;
+    private readonly bool _backgroundStart;
     private nint _hwnd;
     private HwndSource? _source;
     private TrayIcon? _tray;
@@ -24,13 +25,16 @@ public partial class MainWindow : Window
     private long _lastDismissed, _lastSelection;
     internal bool TrayReady => _tray?.Registered == true;
 
-    internal MainWindow(bool smoke, LiveSession? live = null)
+    internal MainWindow(bool smoke, LiveSession? live = null, bool backgroundStart = false)
     {
         _smoke = smoke;
         _live = live;
+        _backgroundStart = backgroundStart;
         InitializeComponent();
         if (live != null) Title = "QuotaBar";
-        if (smoke)
+        if (live != null && !smoke) Board.LoadPreferences(new PreferenceStore(live.DirectoryPath),
+            new StartupRegistration(Environment.ProcessPath!));
+        if (smoke || backgroundStart)
         {
             Opacity = 0;
             ShowActivated = false;
@@ -43,7 +47,7 @@ public partial class MainWindow : Window
         DpiChanged += (_, _) => QueueLayout();
         Deactivated += (_, _) =>
         {
-            if (!_menu && !Board.Pinned && _tray?.Registered == true && !_quitting && IsVisible)
+            if (!_menu && !Board.PickingDirectory && !Board.Pinned && _tray?.Registered == true && !_quitting && IsVisible)
             {
                 _lastDismissed = Environment.TickCount64;
                 Hide();
@@ -80,7 +84,8 @@ public partial class MainWindow : Window
         {
             UpdateLayout();
             if (_live != null) await Board.RefreshLiveAsync();
-            bool ready = Board.DataContext is BoardModel { Cards.Length: 4 } board &&
+            bool ready = Board.DataContext is BoardModel board &&
+                (_live != null || board.Cards.Length == 4) &&
                 board.Cards.Count(c => c.Manual) == 1 &&
                 board.Cards.Where(c => !c.Manual || _live == null).All(c =>
                     c.Short.Remaining != null && c.Weekly.Remaining != null);
@@ -92,7 +97,13 @@ public partial class MainWindow : Window
         _attached = true;
         if (_tray?.Anchor() is Point anchor) _anchor = anchor;
         ResizeBoard();
-        Board.FocusPanel();
+        if (_backgroundStart)
+        {
+            if (_tray?.Registered == true) Hide();
+            Opacity = 1;
+            ShowActivated = true;
+        }
+        if (IsVisible) Board.FocusPanel();
         if (_live != null) await Board.RefreshLiveAsync();
     }
 
@@ -108,7 +119,8 @@ public partial class MainWindow : Window
     private void UpdateTray(BoardModel? snapshot = null)
     {
         if (_quitting || _tray == null || (snapshot ?? Board.DataContext) is not BoardModel { Cards.Length: > 0 } model) return;
-        var card = model.Cards.FirstOrDefault(c => c.Slot == _slot) ?? model.Cards.First(c => c.Slot == 0);
+        var card = model.Cards.FirstOrDefault(c => Board.TrayKey is Guid key ? c.Id == key : c.Slot == _slot)
+            ?? model.Cards.MinBy(c => c.Slot)!;
         _slot = card.Slot;
         int size = Math.Clamp(GetSystemMetricsForDpi(49, GetDpiForWindow(_hwnd)), 16, 64);
         _tray.Update(TrayBadge.Read(card, Board.IsEnglish), size);
@@ -176,6 +188,8 @@ public partial class MainWindow : Window
             case TrayAction.Exit: Quit(); break;
             case >= TrayAction.Account:
                 _slot = command - TrayAction.Account;
+                if (Board.DataContext is BoardModel model && model.Cards.FirstOrDefault(c => c.Slot == _slot) is Card card)
+                    Board.ChooseTray(card.Id);
                 UpdateTray();
                 break;
         }
@@ -196,7 +210,7 @@ public partial class MainWindow : Window
         SetForegroundWindow(_hwnd);
         Activate();
         Board.FocusPanel();
-        if (_live?.Due == true) _ = Board.RefreshLiveAsync();
+        if (_live?.Due == true && !Board.ManagingAccounts) _ = Board.RefreshLiveAsync();
     }
 
     private void RememberPosition()

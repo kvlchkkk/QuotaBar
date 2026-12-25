@@ -4,21 +4,57 @@ using QuotaBar.Domain;
 
 namespace QuotaBar.Providers;
 
-public sealed record CodexProfile(Guid Key, string Alias, string Home, string Stamp);
+public sealed record CodexProfile(Guid Key, string Alias, string Home, string Stamp,
+    bool Hidden = false, bool Archived = false, string? AccountTag = null);
 public sealed record LocalProfiles(CodexProfile[] Codex, Guid ClaudeKey, string ClaudeAlias)
 {
+    public int ActiveCount => Codex.Count(p => !p.Archived);
+    public static bool ValidName(string? name) => !string.IsNullOrWhiteSpace(name)
+        && name.Length <= 24 && !name.Any(char.IsControl);
+
     public Catalog Catalog()
     {
-        if (Codex is not { Length: 3 } || Codex.Any(p => p == null || string.IsNullOrWhiteSpace(p.Alias)
+        if (Codex is not { Length: <= 4 } || !ValidName(ClaudeAlias)
+            || Codex.Any(p => p == null || !ValidName(p.Alias) || p.Key == Guid.Empty
             || !Path.IsPathFullyQualified(p.Home) || p.Stamp is not { Length: 64 }) ||
-            Codex.Select(p => p.Stamp).Distinct().Count() != 3 ||
-            Codex.Select(p => p.Home).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 3)
-            throw new InvalidDataException("Expected three bound profiles.");
-        var accounts = Codex.Select(p => new Account(p.Key, p.Alias)).Append(new(ClaudeKey, ClaudeAlias)).ToArray();
+            Codex.Select(p => p.Key).Append(ClaudeKey).Distinct().Count() != Codex.Length + 1 ||
+            Codex.Select(p => p.Stamp).Distinct().Count() != Codex.Length ||
+            Codex.Where(p => p.AccountTag != null).GroupBy(p => p.AccountTag).Any(g => g.Count() > 1) ||
+            Codex.Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p.Home)))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() != Codex.Length)
+            throw new InvalidDataException("Invalid or repeated profile.");
+        var accounts = Codex.Where(p => !p.Archived).Select(p => new Account(p.Key, p.Alias))
+            .Append(new(ClaudeKey, ClaudeAlias)).ToArray();
         return new Catalog(accounts, accounts.Select(a => a.Id == ClaudeKey
             ? new Binding(a.Id, 1, a.Id, "claude", new PoolKey("anthropic", a.Id, a.Id, "plan"),
                 CaptureMode.Manual, new Uri("https://claude.ai/settings/usage"))
             : new Binding(a.Id, 1, a.Id, "codex", new PoolKey("openai", a.Id, a.Id, "plan"), CaptureMode.Pull)));
+    }
+
+    public async Task<LocalProfiles> PairAsync(string home, string alias, Guid? existing, CancellationToken token)
+    {
+        if (!ValidName(alias) || !Path.IsPathFullyQualified(home) || !Directory.Exists(home)
+            || (existing == null && Codex.Length >= 4)) throw new ArgumentException("Invalid profile.");
+        home = Path.TrimEndingDirectorySeparator(Path.GetFullPath(home));
+        if (Codex.Any(p => p.Key != existing && StringComparer.OrdinalIgnoreCase.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(p.Home)), home))) throw new InvalidDataException();
+        var reading = await new CodexClient(TimeProvider.System, 1).ReadAsync(home, token);
+        return Pair(home, alias, existing, reading);
+    }
+
+    internal LocalProfiles Pair(string home, string alias, Guid? existing, ClientReading reading)
+    {
+        var old = existing == null ? null : Codex.Single(p => p.Key == existing);
+        if (old != null && old.Stamp != reading.Stamp) throw new InvalidDataException("Login changed.");
+        var profile = old == null ? new CodexProfile(Guid.NewGuid(), alias, home, reading.Stamp, AccountTag: reading.AccountTag)
+            : old with { Home = home, Alias = alias, AccountTag = reading.AccountTag };
+        var next = this with
+        {
+            Codex = old == null ? [.. Codex, profile] :
+            Codex.Select(p => p.Key == existing ? profile : p).ToArray()
+        };
+        next.Catalog();
+        return next;
     }
 
     public static async Task<LocalProfiles> ConnectAsync(string[] homes, string[] aliases, CancellationToken token)
@@ -37,7 +73,7 @@ public sealed record LocalProfiles(CodexProfile[] Codex, Guid ClaudeKey, string 
             results.Select(r => r.AccountTag).Distinct().Count() != 3)
             throw new ClientFailure(ReadError.IdentityMismatch);
         var profiles = new LocalProfiles(results.Select((r, i) =>
-            new CodexProfile(Guid.NewGuid(), aliases[i], homes[i], r.Stamp)).ToArray(), Guid.NewGuid(), aliases[3]);
+            new CodexProfile(Guid.NewGuid(), aliases[i], homes[i], r.Stamp, AccountTag: r.AccountTag)).ToArray(), Guid.NewGuid(), aliases[3]);
         profiles.Catalog();
         return profiles;
     }
@@ -52,13 +88,13 @@ public sealed class CodexProvider : IQuotaProvider
     private readonly Dictionary<Guid, (long Sent, long Received)> _times = new();
 
     public CodexProvider(LocalProfiles profiles, TimeProvider clock)
-        : this(profiles, clock, new CodexClient(clock).ReadAsync) { }
+        : this(profiles, clock, new CodexClient(clock, profiles.ActiveCount).ReadAsync) { }
 
     internal CodexProvider(LocalProfiles profiles, TimeProvider clock,
         Func<string, CancellationToken, Task<ClientReading>> read)
     {
         profiles.Catalog();
-        _profiles = profiles.Codex.ToDictionary(p => p.Key);
+        _profiles = profiles.Codex.Where(p => !p.Archived).ToDictionary(p => p.Key);
         _read = read;
         _clock = clock;
     }
@@ -77,7 +113,7 @@ public sealed class CodexProvider : IQuotaProvider
     {
         get
         {
-            lock (_times) return _times.Count == 3 ? Math.Max(0, _times.Values.Min(t => t.Received)
+            lock (_times) return _times.Count > 0 && _times.Count == _profiles.Count ? Math.Max(0, _times.Values.Min(t => t.Received)
                 - _times.Values.Max(t => t.Sent)) * 1000d / Stopwatch.Frequency : 0;
         }
     }

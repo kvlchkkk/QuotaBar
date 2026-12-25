@@ -23,10 +23,12 @@ public partial class Dashboard : UserControl, IDisposable
     internal event Action? DragFinished;
     internal event Action? ClockChanged;
     internal PanelShortcut? Shortcut { get; set; }
-    private bool _shortcutFailed, _trayMissing;
-    public double PreferredHeight => SettingsPage.Visibility == Visibility.Visible ? _session is LiveSession ? 570 : 720 :
+    private bool _shortcutFailed, _trayMissing, _storageFault;
+    public double PreferredHeight => AccountPage.Visibility == Visibility.Visible ? 652 :
+        SettingsPage.Visibility == Visibility.Visible ? (_session is LiveSession ? 690 : 720) :
         Editor.Visibility == Visibility.Visible ? 332 :
-        (_compact ? 426 : 704) + (_expanded.HasValue ? 100 : 0);
+        (_compact ? 426 : 704) + (_expanded.HasValue ? 100 : 0) +
+        (_session is LiveSession && DataContext is BoardModel model ? (model.Cards.Length - 4) * (_compact ? 53 : 109) : 0);
 
     public Dashboard() : this(TimeProvider.System) { }
 
@@ -48,9 +50,8 @@ public partial class Dashboard : UserControl, IDisposable
             Resources["DemoLabel"] = _english ? "LOCAL" : "ЛОКАЛЬНО";
             Resources["ManualHelp"] = _english ? "Enter the remaining percentages from Claude. Saved on this PC."
                 : "Введите остатки из Claude. Значения сохраняются на этом компьютере.";
-            Resources["DemoHelp"] = _english
-                ? "Three local Codex profiles. Opening refreshes after 5 minutes. Claude is updated manually."
-                : "Три профиля Codex. При открытии обновляем данные старше 5 минут. Остатки Claude введите вручную.";
+            Resources["DemoHelp"] = T("При открытии обновляем данные старше 5 минут. В фоне делаем паузу после 30 минут простоя.",
+                "Refresh on opening after 5 minutes. Background checks pause after 30 minutes idle.");
         }
         ShowShellStatus();
     }
@@ -63,7 +64,7 @@ public partial class Dashboard : UserControl, IDisposable
 
     internal void SetDefaultShortcut()
     {
-        _shortcutFailed = Shortcut?.Change('Q') != true;
+        _shortcutFailed = Shortcut?.Change(_desiredShortcut) != true;
         ShowShellStatus();
     }
 
@@ -72,6 +73,7 @@ public partial class Dashboard : UserControl, IDisposable
         if (Shortcut == null) return;
         char? requested = sender == DisableShortcut ? null : ShortcutInput.Text.FirstOrDefault();
         _shortcutFailed = !Shortcut.Change(requested);
+        if (!_shortcutFailed) { _desiredShortcut = requested; SavePreferences(); }
         ShowShellStatus();
     }
 
@@ -82,9 +84,11 @@ public partial class Dashboard : UserControl, IDisposable
         ShortcutInfo.Text = (_shortcutFailed ? T("Недоступно. Действует ", "Unavailable. Current setting · ")
             : T("Сейчас · ", "Current · ")) + active;
         ShortcutInfo.SetResourceReference(ForegroundProperty, _shortcutFailed ? "Mid" : "Muted");
-        ShellNotice.Text = _trayMissing ? T("Трей недоступен. Выход через настройки.", "Tray unavailable. Quit via settings.")
+        ShellNotice.Text = _storageFault ? T("Ошибка базы. Проверьте локальные данные.", "Storage error. Check local files.")
+            : _preferences?.Failed == true ? T("Настройки не сохранены. Проверьте файл.", "Settings not saved. Check file.")
+            : _trayMissing ? T("Трей недоступен. Выход через настройки.", "Tray unavailable. Quit via settings.")
             : _shortcutFailed ? T("Сочетание недоступно. Откройте настройки.", "Shortcut unavailable. Open settings.") : "";
-        ShellNotice.Visibility = _trayMissing || _shortcutFailed ? Visibility.Visible : Visibility.Collapsed;
+        ShellNotice.Visibility = ShellNotice.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Status.Visibility = ShellNotice.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -97,6 +101,7 @@ public partial class Dashboard : UserControl, IDisposable
     internal async Task StartLiveAsync(LiveSession live)
     {
         _session = live;
+        LiveOptions.Visibility = Visibility.Visible;
         ScenarioTitle.Visibility = Scenarios.Visibility = Visibility.Collapsed;
         ApplyAppearance();
         await RunAsync(live.InitializeAsync);
@@ -112,19 +117,22 @@ public partial class Dashboard : UserControl, IDisposable
 
     private async Task RunAsync(Func<Task> work)
     {
-        if (_busy || _closed) return;
+        if (_busy || _closed || _storageFault) return;
         _busy = true;
-        RefreshButton.IsEnabled = SaveButton.IsEnabled = SettingsPage.IsEnabled = false;
+        RefreshButton.IsEnabled = SaveButton.IsEnabled = SettingsPage.IsEnabled = AccountPage.IsEnabled = false;
         try
         {
             await work();
             if (!_closed) Present();
         }
         catch (OperationCanceledException) when (_closed) { }
-        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or ArgumentException)
+        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or ArgumentException
+            or System.Text.Json.JsonException or System.IO.InvalidDataException or UnauthorizedAccessException)
         {
             if (_closed) return;
+            _storageFault = _session is LiveSession;
             ShowHome();
+            ShowShellStatus();
             Status.SetCurrentValue(TextBlock.TextProperty, _english ? "Data unavailable" : "Ошибка чтения данных");
         }
         finally
@@ -133,7 +141,7 @@ public partial class Dashboard : UserControl, IDisposable
             if (_closed) _session?.Dispose();
             else
             {
-                SaveButton.IsEnabled = SettingsPage.IsEnabled = true;
+                SaveButton.IsEnabled = SettingsPage.IsEnabled = AccountPage.IsEnabled = true;
                 UpdateRefreshButton();
             }
         }
@@ -161,7 +169,13 @@ public partial class Dashboard : UserControl, IDisposable
     {
         if (_session == null) return;
         UpdateRefreshButton();
-        DataContext = Snapshot();
+        var model = Snapshot();
+        if (_session is LiveSession && model is { Cards.Length: > 0 } && model.Cards.All(c => c.Id != TrayKey))
+        {
+            TrayKey = model.Cards.MinBy(c => c.Slot)!.Id;
+            if (_preferences?.Current.Tray != null) SavePreferences();
+        }
+        DataContext = model;
         var warning = _session is DemoSession { Scenario: Scenario.Offline or Scenario.Stale }
             || _session is LiveSession live && (live.Reading || !live.Complete);
         Signal.SetResourceReference(ShapeFill, warning ? "Mid" : "Good");
@@ -170,7 +184,7 @@ public partial class Dashboard : UserControl, IDisposable
     private void UpdateRefreshButton()
     {
         int wait = (_session as LiveSession)?.WaitSeconds ?? 0;
-        RefreshButton.IsEnabled = !_busy && wait == 0;
+        RefreshButton.IsEnabled = !_busy && !_storageFault && wait == 0 && _session is not LiveSession { Profiles.ActiveCount: 0 };
         if (_session is LiveSession)
             Resources["Refresh"] = wait > 0 ? (_english ? $"Wait {wait}s" : $"Пауза {wait} с")
                 : (_english ? "Refresh" : "Обновить");
@@ -181,6 +195,12 @@ public partial class Dashboard : UserControl, IDisposable
     private void Tick(object? sender, EventArgs args)
     {
         if (_busy || _closed) return;
+        if (_background && _session is LiveSession { BackgroundDue: true } && ActiveRecently() &&
+            AccountPage.Visibility != Visibility.Visible && !PickingDirectory)
+        {
+            _ = RefreshLiveAsync();
+            return;
+        }
         if (!IsVisible || !Home.IsVisible)
         {
             ClockChanged?.Invoke();
@@ -206,6 +226,7 @@ public partial class Dashboard : UserControl, IDisposable
     private void TogglePin(object sender, RoutedEventArgs e)
     {
         Pinned = !Pinned;
+        SavePreferences();
         PinButton.SetResourceReference(ToolTipProperty, Pinned ? "Unpin" : "Pin");
         PinButton.SetResourceReference(System.Windows.Automation.AutomationProperties.NameProperty, Pinned ? "Unpin" : "Pin");
         PinButton.SetResourceReference(BackgroundProperty, Pinned ? "Wash" : "Canvas");
@@ -222,7 +243,8 @@ public partial class Dashboard : UserControl, IDisposable
 
     internal void FocusPanel()
     {
-        if (SettingsPage.IsVisible) ReturnButton.Focus();
+        if (AccountPage.IsVisible) AccountsBack.Focus();
+        else if (SettingsPage.IsVisible) ReturnButton.Focus();
         else if (Editor.IsVisible) SessionInput.Focus();
         else (_compact ? CompactMode : CardsMode).Focus();
     }
@@ -231,7 +253,8 @@ public partial class Dashboard : UserControl, IDisposable
     {
         if (e.Key == Key.Escape)
         {
-            if (!Home.IsVisible) ShowHome();
+            if (AccountPage.IsVisible) BackFromAccounts(this, e);
+            else if (!Home.IsVisible) ShowHome();
             else if (_expanded.HasValue) { _expanded = null; Present(); ViewChanged?.Invoke(); }
             else Window.GetWindow(this)?.Close();
         }
@@ -248,13 +271,15 @@ public partial class Dashboard : UserControl, IDisposable
     {
         _privacy = !_privacy;
         Slash.Visibility = _privacy ? Visibility.Visible : Visibility.Collapsed;
+        SavePreferences();
+        if (AccountPage.Visibility == Visibility.Visible) RenderAccounts();
         Present();
     }
 
     private void OpenSettings(object sender, RoutedEventArgs e)
     {
         if (SettingsPage.Visibility == Visibility.Visible) { ShowHome(); return; }
-        Home.Visibility = Editor.Visibility = Visibility.Collapsed;
+        Home.Visibility = Editor.Visibility = AccountPage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Visible;
         ViewChanged?.Invoke();
         ReturnButton.Focus();
@@ -262,7 +287,7 @@ public partial class Dashboard : UserControl, IDisposable
 
     private void ShowHome()
     {
-        SettingsPage.Visibility = Editor.Visibility = Visibility.Collapsed;
+        SettingsPage.Visibility = Editor.Visibility = AccountPage.Visibility = Visibility.Collapsed;
         Home.Visibility = Visibility.Visible;
         ViewChanged?.Invoke();
         Present();
@@ -286,6 +311,7 @@ public partial class Dashboard : UserControl, IDisposable
         }
         ApplyAppearance();
         UpdateSortIndicators();
+        SavePreferences();
         Present();
     }
 
@@ -294,6 +320,7 @@ public partial class Dashboard : UserControl, IDisposable
     private void SetCompact(bool compact)
     {
         _compact = compact;
+        SavePreferences();
         CompactMode.IsChecked = compact;
         CardsMode.IsChecked = !compact;
         _expanded = null;
@@ -310,6 +337,7 @@ public partial class Dashboard : UserControl, IDisposable
         var key = Enum.Parse<SortBy>((string)((Button)sender).Tag);
         _reverse = key == _sort && !_reverse;
         _sort = key;
+        SavePreferences();
         UpdateSortIndicators();
         Present();
     }

@@ -18,22 +18,27 @@ public partial class App : System.Windows.Application
         }
         bool check = e.Args.Contains("--check-live");
         bool smoke = e.Args.Contains("--smoke-test") || check;
-        bool live = check || (!smoke && !e.Args.Contains("--demo") && System.IO.File.Exists(PersonalFiles.Settings));
-        if (!smoke)
+        bool live = check || (!smoke && !e.Args.Contains("--demo"));
+        bool background = live && !smoke && e.Args.Contains("--autostart");
+        if (!smoke || check)
         {
             _activate = new EventWaitHandle(false, EventResetMode.AutoReset,
                 @"Local\QuotaBar.Activate.4278c346", out bool first);
             if (!first)
             {
-                _activate.Set();
-                Shutdown();
+                if (!background && !check) _activate.Set();
+                Shutdown(check ? 5 : 0);
                 return;
             }
         }
         LiveSession? session = null;
         if (live)
         {
-            try { session = new LiveSession(PersonalFiles.Load(), PersonalFiles.Database, TimeProvider.System); }
+            try
+            {
+                session = new LiveSession(check ? PersonalFiles.Load() : PersonalFiles.LoadOrCreate(),
+                PersonalFiles.Database, TimeProvider.System);
+            }
             catch (Exception)
             {
                 if (!check) MessageBox.Show("Не удалось открыть локальные профили или базу QuotaBar.", "QuotaBar");
@@ -41,9 +46,9 @@ public partial class App : System.Windows.Application
                 return;
             }
         }
-        var panel = new MainWindow(smoke, session);
+        var panel = new MainWindow(smoke, session, background);
         MainWindow = panel;
-        if (_activate != null)
+        if (_activate != null && !check)
             _listener = ThreadPool.RegisterWaitForSingleObject(_activate,
                 (_, _) => Dispatcher.InvokeAsync(panel.Reveal), null, Timeout.Infinite, false);
         panel.Show();

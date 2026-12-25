@@ -1,5 +1,7 @@
 *.md text eol=lf
 *.py text eol=lf
+*.ps1 text eol=lf
+docs/START.txt text eol=lf
 *.cs text eol=lf
 *.csproj text eol=lf
 *.xaml text eol=lf

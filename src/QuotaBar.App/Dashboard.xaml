@@ -230,6 +230,15 @@
                         </Button>
                         <TextBlock Text="{DynamicResource Settings}" Style="{StaticResource Title}"/>
                     </DockPanel>
+                    <StackPanel x:Name="LiveOptions" Visibility="Collapsed">
+                        <Button x:Name="ManageButton" Click="ManageClick" Style="{StaticResource PillButton}" Height="41"
+                                Foreground="{DynamicResource Accent}" Content="{DynamicResource Manage}" Margin="0,0,0,13"/>
+                        <CheckBox x:Name="StartupToggle" Click="StartupClick" Style="{StaticResource OptionSwitch}" Content="{DynamicResource Startup}" Margin="0,0,0,6"
+                                  Foreground="{DynamicResource Ink}" VerticalContentAlignment="Center"/>
+                        <CheckBox x:Name="BackgroundToggle" Click="BackgroundClick" Style="{StaticResource OptionSwitch}" Content="{DynamicResource BackgroundLabel}"
+                                  Foreground="{DynamicResource Ink}" Margin="2,0" VerticalContentAlignment="Center"/>
+                        <TextBlock x:Name="OptionsFeedback" Style="{StaticResource Hint}" Margin="2,4,0,5" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
                     <TextBlock Text="{DynamicResource Theme}" FontWeight="SemiBold"/>
                     <UniformGrid Columns="4" Margin="0,9,0,20">
                         <RadioButton x:Name="Dark" Content="{DynamicResource Dark}" Tag="Dark" GroupName="Palette" Click="OptionClick" Height="36" Margin="2" />
@@ -270,6 +279,61 @@
                         <Button Content="{DynamicResource Back}" Click="BackClick" Style="{StaticResource PillButton}" Height="38"/>
                         <Button Content="{DynamicResource Quit}" Click="QuitClick" Height="38"/>
                     </UniformGrid>
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer Grid.Row="1" x:Name="AccountPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Padding="19,2">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,14">
+                        <Button x:Name="AccountsBack" Click="BackFromAccounts" AutomationProperties.Name="{DynamicResource Back}" Margin="0,0,6,0">
+                            <Path Data="{StaticResource BackIcon}" Style="{StaticResource Glyph}"/>
+                        </Button>
+                        <Button x:Name="AddProfile" DockPanel.Dock="Right" Click="BeginAdd" Content="{DynamicResource AddCodex}"
+                                Foreground="{DynamicResource Accent}" Style="{StaticResource PillButton}"/>
+                        <TextBlock Text="{DynamicResource ManageTitle}" Style="{StaticResource Title}"/>
+                    </DockPanel>
+                    <StackPanel x:Name="AccountRows"/>
+                    <Border Style="{StaticResource Panel}" Margin="0,10,0,0" Padding="14">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <Button x:Name="MoveDown" Content="↓" DockPanel.Dock="Right" Click="MoveAccount"
+                                        AutomationProperties.Name="{DynamicResource Down}" ToolTip="{DynamicResource Down}"/>
+                                <Button x:Name="MoveUp" Content="↑" DockPanel.Dock="Right" Click="MoveAccount"
+                                        AutomationProperties.Name="{DynamicResource Up}" ToolTip="{DynamicResource Up}"/>
+                                <TextBlock x:Name="EditTitle" FontSize="14" FontWeight="SemiBold"/>
+                            </DockPanel>
+                            <DockPanel>
+                                <Button x:Name="SaveAlias" Content="{DynamicResource Save}" DockPanel.Dock="Right" Margin="9,0,0,0"
+                                        Padding="14,0" Height="36" Background="{DynamicResource Action}" Foreground="White" Click="RenameAccount"/>
+                                <TextBox x:Name="AliasInput" MaxLength="24" FontSize="14" Height="36"
+                                         AutomationProperties.Name="{DynamicResource NameLabel}"/>
+                            </DockPanel>
+                            <StackPanel x:Name="ManageActions">
+                                <UniformGrid Columns="3" Margin="0,10,0,0">
+                                    <Button x:Name="ChooseIcon" Click="IconClick" Content="{DynamicResource UseIcon}" Foreground="{DynamicResource Accent}"/>
+                                    <Button x:Name="HideAccount" Click="ChangeState"/>
+                                    <Button x:Name="ArchiveAccount" Click="ChangeState"/>
+                                </UniformGrid>
+                                <DockPanel x:Name="ConnectionActions" Margin="0,7,0,0">
+                                    <Button x:Name="RemoveProfile" Click="AskRemove" DockPanel.Dock="Right" Padding="10,0"
+                                            Content="{DynamicResource Remove}" Foreground="{DynamicResource Bad}"/>
+                                    <Button x:Name="Reconnect" Click="PickProfile" Content="{DynamicResource Reconnect}"
+                                            HorizontalAlignment="Left" Padding="8,0"/>
+                                </DockPanel>
+                            </StackPanel>
+                            <Button x:Name="SelectFolder" Click="PickProfile" Style="{StaticResource PillButton}"
+                                    Content="{DynamicResource SelectHome}" Margin="0,10,0,0" Visibility="Collapsed"/>
+                            <StackPanel x:Name="Removal" Visibility="Collapsed" Margin="0,10,0,0">
+                                <TextBlock Text="{DynamicResource RemoveHelp}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+                                <CheckBox x:Name="EraseHistory" Content="{DynamicResource Erase}" Foreground="{DynamicResource Ink}" Margin="0,10"/>
+                                <UniformGrid Columns="2">
+                                    <Button Click="CancelRemove" Content="{DynamicResource Cancel}"/>
+                                    <Button x:Name="ConfirmDelete" Click="ConfirmRemove" Content="{DynamicResource Remove}" Foreground="{DynamicResource Bad}"/>
+                                </UniformGrid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="AccountMessage" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" LineHeight="19"
+                               Margin="4,12,4,14" AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
             </ScrollViewer>
             <ScrollViewer Grid.Row="1" x:Name="Editor" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Padding="22,4">
