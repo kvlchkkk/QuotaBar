@@ -48,12 +48,21 @@
                 </StackPanel>
             </DataTemplate>
             <DataTemplate x:Key="TileTaskbar">
-                <StackPanel MinWidth="124" Margin="7,0">
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Height="17" MaxWidth="132"
-                               TextAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
-                    <StackPanel Orientation="Horizontal" Height="22" HorizontalAlignment="Center">
-                        <ContentControl Content="{Binding Profile.Short}" ContentTemplate="{StaticResource DockMeter}" Focusable="False"/>
-                        <ContentControl Content="{Binding Profile.Weekly}" ContentTemplate="{StaticResource DockMeter}" Focusable="False" Margin="12,0,0,0"/>
+                <StackPanel Orientation="Horizontal" Margin="2,0,9,0">
+                    <!-- Outer ring is five hours, inner ring is the week. -->
+                    <Grid Width="36" Height="36" Margin="0,1,8,1" VerticalAlignment="Center">
+                        <ui:QuotaRing DataContext="{Binding Profile.Short}" Fraction="{Binding WidthFraction}"
+                                      Style="{StaticResource MetricColor}" Background="{DynamicResource Track}"/>
+                        <ui:QuotaRing DataContext="{Binding Profile.Weekly}" Fraction="{Binding WidthFraction}" Width="25" Height="25"
+                                      Style="{StaticResource MetricColor}" Background="{DynamicResource Track}"/>
+                    </Grid>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Height="17" MaxWidth="150"
+                                   HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
+                        <StackPanel Orientation="Horizontal" Height="22">
+                            <ContentControl Content="{Binding Profile.Short}" ContentTemplate="{StaticResource DockMeter}" Focusable="False"/>
+                            <ContentControl Content="{Binding Profile.Weekly}" ContentTemplate="{StaticResource DockMeter}" Focusable="False" Margin="10,0,0,0"/>
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </DataTemplate>

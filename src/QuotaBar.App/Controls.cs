@@ -25,6 +25,42 @@ public sealed class MeterBar : Control
     }
 }
 
+// Solid ring that starts at the top and runs clockwise. Two of them nest inside a taskbar tile.
+public sealed class QuotaRing : Control
+{
+    private const double Stroke = 3.5;
+    public static readonly DependencyProperty FractionProperty = DependencyProperty.Register(
+        nameof(Fraction), typeof(double), typeof(QuotaRing), new FrameworkPropertyMetadata(
+            0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    public double Fraction
+    {
+        get => (double)GetValue(FractionProperty);
+        set => SetValue(FractionProperty, value);
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double half = Math.Min(ActualWidth, ActualHeight) / 2, r = half - Stroke / 2;
+        if (r <= 0) return;
+        var center = new Point(half, half);
+        dc.DrawEllipse(null, new Pen(Background, Stroke), center, r, r);
+        double part = Math.Clamp(Fraction, 0, 1);
+        if (part <= 0) return;
+        var pen = new Pen(Foreground, Stroke) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        if (part > .995) { dc.DrawEllipse(null, pen, center, r, r); return; }
+        double angle = part * 2 * Math.PI;
+        var arc = new StreamGeometry();
+        using (var g = arc.Open())
+        {
+            g.BeginFigure(new Point(half, half - r), false, false);
+            g.ArcTo(new Point(half + r * Math.Sin(angle), half - r * Math.Cos(angle)), new Size(r, r), 0,
+                part > .5, SweepDirection.Clockwise, true, false);
+        }
+        arc.Freeze();
+        dc.DrawGeometry(null, pen, arc);
+    }
+}
+
 public sealed class CountdownDial : Control
 {
     public static readonly DependencyProperty FractionProperty = DependencyProperty.Register(
