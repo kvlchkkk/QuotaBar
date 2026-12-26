@@ -3,6 +3,8 @@ Dependencies retain their own licenses.
 
 Velopack 1.2.161 - Copyright (c) Velopack Ltd. MIT (terms in ../LICENSE).
 https://github.com/velopack/velopack
+System.Management - Copyright (c) .NET Foundation and Contributors.
+MIT (terms in ../LICENSE). https://github.com/dotnet/runtime
 Microsoft.Data.Sqlite - Copyright (c) .NET Foundation and Contributors.
 MIT (terms in ../LICENSE). https://github.com/dotnet/efcore
 SQLitePCLRaw - Copyright 2014-2024 SourceGear, LLC.

@@ -39,6 +39,7 @@ internal sealed class FloatingBar : Window
 
     internal event Action<BarSettings>? Moved;
     internal event Action<Guid>? CardRequested;
+    internal event Action<Guid>? ChatRequested;
     internal event Action? SettingsRequested;
 
     internal FloatingBar(nint host)
@@ -54,6 +55,7 @@ internal sealed class FloatingBar : Window
         SizeToContent = SizeToContent.Manual;
         Width = Height = 1;
         Content = _face;
+        _face.OpenChat += key => ChatRequested?.Invoke(key);
         _face.OpenCard += key => CardRequested?.Invoke(key);
         _face.OpenOptions += () => SettingsRequested?.Invoke();
         _face.Grip.MouseLeftButtonDown += StartDrag;

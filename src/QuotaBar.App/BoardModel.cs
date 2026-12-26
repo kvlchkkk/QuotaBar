@@ -16,7 +16,7 @@ public sealed record Meter(string Label, decimal? Remaining, string Text, string
 
 public sealed record Card(Guid Id, int Slot, string Service, string Alias, bool Manual, string Note,
     Meter Short, Meter Weekly, string TimeLabel, bool Expanded, string Source, string AccessibleName,
-    bool Live = false, bool ClaudeLinked = false);
+    bool Live = false, bool ClaudeLinked = false, bool OpensCodex = false);
 
 public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdown, string Reset, double Fraction,
     string LastRead)
@@ -125,7 +125,9 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
                 source += T(" · Повтор после ", " · Retry after ") + retry.ToLocalTime().ToString("HH:mm");
             return new(binding.Id, i, service, alias, manual, note, a, b,
                 note.Length > 0 ? note : a.Until, binding.Id == expanded, source,
-                $"{service}, {alias}, {a.Label} {a.Text}, {b.Label} {b.Text}, {note}", live != null, linked);
+                $"{service}, {alias}, {a.Label} {a.Text}, {b.Label} {b.Text}, {note}", live != null, linked,
+                live != null && !manual && error != ReadError.IdentityMismatch &&
+                CodexDesktop.ForCard(live.Profiles, binding.Id) != null);
         }
 
         var rows = session.Pools.Select(Create).Where(c => live == null ||

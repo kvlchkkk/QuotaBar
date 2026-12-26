@@ -32,6 +32,7 @@ public sealed class Segments : Control
 public partial class BarFace : UserControl
 {
     internal event Action<Guid>? OpenCard;
+    internal event Action<Guid>? OpenChat;
     internal event Action? OpenOptions;
     private (Palette, bool)? _palette;
     private BarCell[] _cells = [];
@@ -116,7 +117,17 @@ public partial class BarFace : UserControl
             };
             button.SetResourceReference(BackgroundProperty, "Surface");
             AutomationProperties.SetName(button, cell.Hint);
-            button.Click += (_, _) => OpenCard?.Invoke(cell.Profile.Id);
+            button.Cursor = Cursors.Hand;
+            button.Click += (_, _) =>
+            {
+                if (cell.Profile.OpensCodex) OpenChat?.Invoke(cell.Profile.Id);
+                else OpenCard?.Invoke(cell.Profile.Id);
+            };
+            button.MouseRightButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                OpenCard?.Invoke(cell.Profile.Id);
+            };
             Tiles.Children.Add(button);
         }
         if (cells.Length == 0) Tiles.Children.Add(new TextBlock

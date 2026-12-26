@@ -65,6 +65,8 @@ internal sealed record BarCell(Card Profile, Meter Main, string Label, string Ti
             string hint = $"{c.Service} · {c.Alias}\n{c.Short.Label}   {c.Short.Text}   ·   {c.Short.Date}\n" +
                 $"{c.Weekly.Label}   {c.Weekly.Text}   ·   {c.Weekly.Date}\n{c.Source}";
             if (c.Note.Length > 0) hint += " · " + c.Note;
+            if (c.OpensCodex) hint += T("\nОткрыть Codex · правый клик — лимиты",
+                "\nOpen Codex · right-click for limits");
             if (c.Manual && !c.ClaudeLinked) hint += c.Live && c.Short.Remaining == null && c.Weekly.Remaining == null
                 ? T("\nНажмите, чтобы подключить", "\nClick to connect")
                 : T("\nНажмите для ручного ввода", "\nClick for manual entry");

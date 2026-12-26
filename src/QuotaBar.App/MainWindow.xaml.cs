@@ -125,7 +125,7 @@ public partial class MainWindow : Window
         if (_live != null)
         {
             await Board.RefreshLiveAsync();
-            if (!_quitting) Board.StartUpdates(() => !IsVisible && !_menu && !_quitting && TrayReady, Quit);
+            if (!_quitting) Board.StartUpdates(() => !IsVisible && !_menu && !_quitting && _opening == null && TrayReady, Quit);
         }
     }
 
@@ -155,8 +155,10 @@ public partial class MainWindow : Window
                 if (!_quitting && Board.Bar.Enabled) Board.ToggleBar();
             };
             Strip.SettingsRequested += ShowBarOptions;
+            Strip.ChatRequested += OpenCodex;
             Strip.CardRequested += key =>
             {
+                CancelChatRequest();
                 Board.OpenFromBar(key);
                 Reveal();
             };
@@ -164,8 +166,49 @@ public partial class MainWindow : Window
         Strip?.Update(model, Board.Bar, Board.ActivePalette, Board.IsEnglish);
     }
 
+    private CancellationTokenSource? _opening;
+    private Guid? _openingProfile;
+
+    private void CancelChatRequest()
+    {
+        var request = _opening;
+        _opening = null;
+        _openingProfile = null;
+        request?.Cancel();
+    }
+
+    private async void OpenCodex(Guid key)
+    {
+        if (_quitting || _live == null || _openingProfile == key ||
+            Board.Snapshot()?.Cards.Any(c => c.Id == key && c.OpensCodex) != true ||
+            CodexDesktop.ForCard(_live.Profiles, key) is not { } target) return;
+
+        CancelChatRequest();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_live.Lifetime);
+        request.CancelAfter(TimeSpan.FromSeconds(18));
+        _opening = request;
+        _openingProfile = key;
+        try
+        {
+            nint hwnd = 0;
+            try { hwnd = await target.OpenAsync(request.Token); }
+            catch (Exception) { /* No fallback to a different Codex account. */ }
+            if (_quitting || _opening != request || CodexDesktop.ForCard(_live.Profiles, key) != target ||
+                Board.Snapshot()?.Cards.Any(c => c.Id == key && c.OpensCodex) != true) return;
+            if (!request.IsCancellationRequested && CodexDesktop.Focus(hwnd)) return;
+            Board.OpenFromBar(key);
+            Reveal();
+            Board.ChatUnavailable(hwnd != 0);
+        }
+        finally
+        {
+            if (_opening == request) { _opening = null; _openingProfile = null; }
+        }
+    }
+
     private void ShowBarOptions()
     {
+        CancelChatRequest();
         Board.OpenBarOptions();
         Reveal();
     }
@@ -353,6 +396,7 @@ public partial class MainWindow : Window
         else
         {
             _quitting = true;
+            CancelChatRequest();
             _source?.RemoveHook(Receive);
             _shortcut?.Dispose();
             Board.BarShortcut?.Dispose();

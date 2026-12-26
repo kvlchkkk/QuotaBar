@@ -36,6 +36,10 @@ public partial class Dashboard
         else FocusCard(key);
     }
 
+    internal void ChatUnavailable(bool found) => Status.SetCurrentValue(TextBlock.TextProperty, found
+        ? T("Окно Codex в фоне", "Codex is in the background")
+        : T("Не удалось открыть Codex", "Could not open Codex"));
+
     private void BarSetupClick(object sender, RoutedEventArgs e)
     {
         if (BarPage.Visibility == Visibility.Visible) ShowHome();

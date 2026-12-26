@@ -6,7 +6,7 @@
     <AssemblyName>QuotaBar</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/QuotaBar.ico</ApplicationIcon>
-    <Version>0.9.7</Version>
+    <Version>0.9.8</Version>
     <StartupObject>QuotaBar.App.App</StartupObject>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
   </PropertyGroup>
@@ -16,6 +16,7 @@
     <ProjectReference Include="../QuotaBar.Providers/QuotaBar.Providers.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="System.Management" Version="10.0.16" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 </Project>

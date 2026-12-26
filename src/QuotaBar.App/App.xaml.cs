@@ -20,6 +20,12 @@ public partial class App : System.Windows.Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--codex-desktop", var profile])
+        {
+            try { Shutdown(CodexDesktop.StartInPackage(profile) ? 0 : 2); }
+            catch (Exception) { Shutdown(2); }
+            return;
+        }
         if (e.Args is ["--claude-status", var id])
         {
             try
