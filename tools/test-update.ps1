@@ -25,8 +25,15 @@ try {
         Start-Sleep -Milliseconds 500
         if ([DateTime]::UtcNow -gt $stop) { throw 'Update did not replace the probe.' }
     } until ((Test-Path $manifest) -and (Get-Content -Raw $manifest).Contains("<version>$version</version>"))
+    # The new manifest can appear before Update.exe has finished replacing files.
+    $updater = Join-Path $sandbox 'Update.exe'
+    foreach ($worker in (Get-Process -Name Update -ErrorAction SilentlyContinue | Where-Object Path -eq $updater)) {
+        if (!$worker.WaitForExit(60000)) { throw 'Velopack did not finish.' }
+        if ($worker.ExitCode -and $worker.ExitCode -ne 0) { throw "Velopack failed ($($worker.ExitCode))." }
+    }
     if ((Get-FileHash "$current/QuotaBar.dll").Hash -ne $expected) { throw 'Updated assembly mismatch.' }
     $test = Start-Process $app -ArgumentList '--smoke-test' -PassThru -WindowStyle Hidden
-    if (!$test.WaitForExit(45000) -or $test.ExitCode -ne 0) { throw 'Post-update WPF test failed.' }
+    if (!$test.WaitForExit(45000)) { throw 'Post-update WPF test timed out.' }
+    if ($test.ExitCode -ne 0) { throw "Post-update WPF test failed ($($test.ExitCode))." }
     Write-Output "Velopack updated 0.0.1 to $version. Assembly and WPF smoke test passed."
 } finally { Pop-Location }
