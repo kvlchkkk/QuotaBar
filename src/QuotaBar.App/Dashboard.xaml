@@ -76,8 +76,8 @@
                                                Visibility="{Binding ShowDescription, Converter={StaticResource Visible}}"/>
                                     <Grid Margin="0,9,0,0" Visibility="{Binding HasMeters, Converter={StaticResource Visible}}">
                                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="26"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                        <ContentControl Content="{Binding Short}" ContentTemplate="{StaticResource Meter}"/>
-                                        <ContentControl Grid.Column="2" Content="{Binding Weekly}" ContentTemplate="{StaticResource Meter}"/>
+                                        <ContentControl Content="{Binding Short}" ContentTemplate="{StaticResource Meter}" PreviewMouseLeftButtonDown="OpenLimit" Background="Transparent"/>
+                                        <ContentControl Grid.Column="2" Content="{Binding Weekly}" ContentTemplate="{StaticResource Meter}" PreviewMouseLeftButtonDown="OpenLimit" Background="Transparent"/>
                                     </Grid>
                                 </StackPanel>
                             </Button>
@@ -108,8 +108,8 @@
                                         <TextBlock Text="{Binding Alias}" ToolTip="{Binding Alias}" Style="{StaticResource Hint}"/>
                                     </StackPanel>
                                 </DockPanel>
-                                <ContentControl Grid.Column="1" Content="{Binding Short}" ContentTemplate="{StaticResource CompactMeter}"/>
-                                <ContentControl Grid.Column="2" Content="{Binding Weekly}" ContentTemplate="{StaticResource CompactMeter}"/>
+                                <ContentControl Grid.Column="1" Content="{Binding Short}" ContentTemplate="{StaticResource CompactMeter}" PreviewMouseLeftButtonDown="OpenLimit" Background="Transparent"/>
+                                <ContentControl Grid.Column="2" Content="{Binding Weekly}" ContentTemplate="{StaticResource CompactMeter}" PreviewMouseLeftButtonDown="OpenLimit" Background="Transparent"/>
                                 <TextBlock Grid.Column="3" Style="{StaticResource Hint}" Text="{Binding TimeLabel}" HorizontalAlignment="Center"/>
                             </Grid>
                         </Button>

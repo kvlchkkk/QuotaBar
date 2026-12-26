@@ -30,6 +30,18 @@ public sealed class CodexDesktopTests
     }
 
     [Fact]
+    public void DefaultHomeDoesNotStealAnotherCardOrUntrustedFolder()
+    {
+        var named = new CodexProfile(Guid.NewGuid(), "test", Home("linked"), new string('A', 64));
+        var profiles = new LocalProfiles([named], Guid.NewGuid(), "Assistant");
+        string Data(string name) => Path.Combine(Path.GetDirectoryName(Home(name))!, "user-data");
+        Assert.Null(CodexDesktop.Candidate(Data("linked"), profiles));
+        Assert.Null(CodexDesktop.Candidate(Path.Combine(Path.GetTempPath(), "another", "user-data"), profiles));
+        Assert.Null(CodexDesktop.Candidate(Data("candidate") + "-extra", profiles));
+        Assert.Equal("candidate", CodexDesktop.Candidate(Data("candidate"), profiles)?.Name);
+    }
+
+    [Fact]
     public void OnlyTheExactBrowserProcessMatches()
     {
         var target = CodexDesktop.Resolve(Home("team-1") + "\\")!;

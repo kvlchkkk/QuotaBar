@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         }
         Board.ViewChanged += ResizeBoard;
         Board.ExitRequested += Quit;
+        Board.ChatRequested += OpenChat;
         Board.DataContextChanged += (_, _) => UpdateSurfaces();
         Board.ClockChanged += () => UpdateSurfaces(Board.Snapshot());
         Board.BarChanged += () =>

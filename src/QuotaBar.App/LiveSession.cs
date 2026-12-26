@@ -93,28 +93,34 @@ internal sealed class LiveSession : IBoardSession
     private DateTimeOffset? _polledClaude;
     internal bool ClaudeBlocked => ClaudeError is ReadError.SignInRequired or ReadError.IdentityMismatch or ReadError.Forbidden;
     private int _claudeFailures;
-    // Minutes between background checks. Repeated Claude failures stretch the pause up to half an hour.
+    // Transient CLI failures must not outlive the 15 minute freshness window.
     internal int Interval { get; set; } = 15;
     private int ClaudeInterval => Math.Min(5, Interval);
-    private bool PollDue(double minutes) => double.IsFinite(minutes) && (_polledClaude == null || Now < _polledClaude ||
-        Now - _polledClaude >= TimeSpan.FromMinutes(Math.Max(minutes,
-            _claudeFailures == 0 ? 0 : Math.Min(30, 1 << Math.Min(5, _claudeFailures)))));
+    private int RetryMinutes => _claudeFailures == 0 ? 0 :
+        Math.Min(ClaudeError == ReadError.RateLimited ? 30 : 5, 1 << Math.Min(5, _claudeFailures));
+    internal DateTimeOffset? ClaudeRetryAt => _claudeFailures > 0 && !ClaudeBlocked
+        ? _polledClaude?.AddMinutes(Math.Max(ClaudeInterval, RetryMinutes)) : null;
+    private bool PollDue(double minutes, bool manual = false) => double.IsFinite(minutes) &&
+        (_polledClaude == null || Now < _polledClaude || Now - _polledClaude >=
+            TimeSpan.FromMinutes(Math.Max(minutes, manual && ClaudeError != ReadError.RateLimited ? 0 : RetryMinutes)));
     private bool VerifyDue => _checkedClaude == null || Now < _checkedClaude || Now - _checkedClaude >= TimeSpan.FromMinutes(5);
     internal bool ClaudeDue => Profiles.ClaudeLink is Guid link && (VerifyDue || PollDue(ClaudeInterval) ||
         (!ClaudeBlocked && ClaudeBridge.Read(DirectoryPath) is { } e && e.Link == link &&
          e.At <= Now && (_lastEvent == null || e.At > _lastEvent)));
 
     // Local events are read at any time. The account totals come from the CLI at most once per interval.
-    internal async Task ImportClaudeAsync(double? interval = null)
+    internal async Task ImportClaudeAsync(double? interval = null, bool manual = false)
     {
         if (Profiles.ClaudeLink is not Guid link) return;
-        bool poll = PollDue(interval ?? ClaudeInterval);
+        bool poll = PollDue(interval ?? ClaudeInterval, manual);
         if (poll) _polledClaude = Now; // A failed attempt also waits for the next interval.
         if (VerifyDue || (poll && Now - _checkedClaude >= TimeSpan.FromSeconds(30)))
         {
             var owner = await ClaudeIdentity(Profiles.ClaudeKey, Lifetime);
-            ClaudeError = owner == null ? ReadError.SignInRequired :
-                owner != Profiles.ClaudeOwner ? ReadError.IdentityMismatch : ReadError.None;
+            // A successful identity check alone does not mean usage has recovered.
+            if (owner == null) ClaudeError = ReadError.SignInRequired;
+            else if (owner != Profiles.ClaudeOwner) ClaudeError = ReadError.IdentityMismatch;
+            else if (ClaudeBlocked) ClaudeError = ReadError.None;
             _checkedClaude = Now;
         }
         if (ClaudeBlocked) return;
@@ -123,9 +129,12 @@ internal sealed class LiveSession : IBoardSession
             await RecordClaudeAsync(item.At, item.Limits);
         if (!poll) return;
         var reading = await ClaudeUsage(Lifetime);
-        _claudeFailures = reading.Error == ReadError.None ? 0 : _claudeFailures + 1;
         if (reading.Limits != null) await RecordClaudeAsync(Now, reading.Limits);
-        else if (reading.Error != ReadError.None) ClaudeError = reading.Error;
+        else if (reading.Error != ReadError.None)
+        {
+            _claudeFailures = Math.Min(5, _claudeFailures + 1);
+            ClaudeError = reading.Error;
+        }
     }
 
     private async Task RecordClaudeAsync(DateTimeOffset at, ClaudeLimits data)
@@ -134,6 +143,7 @@ internal sealed class LiveSession : IBoardSession
             [ClaudeLimits.Change(Demo.Short, data.Short), ClaudeLimits.Change(Demo.Weekly, data.Weekly)]);
         ClaudeError = result.Error;
         if (result.Error != ReadError.None) return;
+        _claudeFailures = 0;
         _lastEvent = at;
         if (result.Written > 0) Pools = await _monitor.SnapshotAsync(Lifetime);
     }
@@ -226,12 +236,14 @@ internal sealed class LiveSession : IBoardSession
         await ImportClaudeAsync(double.PositiveInfinity);
     }
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => RefreshAsync(false);
+
+    internal async Task RefreshAsync(bool manual)
     {
         if (Reading) return;
         bool codex = WaitSeconds == 0 && Profiles.ActiveCount > 0;
         if (codex) _attempt = Now;
-        await ImportClaudeAsync(1);
+        await ImportClaudeAsync(1, manual);
         if (!codex) return;
         Reading = true;
         try

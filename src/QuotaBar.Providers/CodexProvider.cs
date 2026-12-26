@@ -33,6 +33,17 @@ public sealed record LocalProfiles(CodexProfile[] Codex, Guid ClaudeKey, string 
             : new Binding(a.Id, 1, a.Id, "codex", new PoolKey("openai", a.Id, a.Id, "plan"), CaptureMode.Pull)));
     }
 
+    // Compare the same account + login + workspace stamp used for pairing. Never copy credentials.
+    public static async Task<bool> MatchesLoginAsync(string home, string stamp, CancellationToken token)
+    {
+        try
+        {
+            var reading = await new CodexClient(TimeProvider.System, 1).ReadAsync(home, token);
+            return reading.Stamp == stamp;
+        }
+        catch (ClientFailure) { return false; }
+    }
+
     public async Task<LocalProfiles> PairAsync(string home, string alias, Guid? existing, CancellationToken token)
     {
         if (!ValidName(alias) || !Path.IsPathFullyQualified(home) || !Directory.Exists(home)

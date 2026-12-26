@@ -131,6 +131,8 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
             var source = automatic || (linked && observed == null) ? "Claude Code" : manual ? T("Ручной ввод", "Manual entry") : live == null ? T("Демоданные", "Demo data")
                 : (error != ReadError.None || result == null) && time != null ? T("Кэш", "Cache") : "Codex CLI";
             if (time != null) source += " · " + time;
+            if (linked && live?.ClaudeRetryAt is { } retryAt && retryAt > now)
+                source += T(" · Повтор в ", " · Retry at ") + retryAt.ToLocalTime().ToString("HH:mm");
             if (result?.RetryAfter is { } retry && retry > now)
                 source += T(" · Повтор после ", " · Retry after ") + retry.ToLocalTime().ToString("HH:mm");
             return new(binding.Id, i, service, alias, manual, note, a, b,

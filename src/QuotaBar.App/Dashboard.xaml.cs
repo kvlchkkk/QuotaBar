@@ -112,9 +112,9 @@ public partial class Dashboard : UserControl, IDisposable
         if (!_closed) _timer.Start();
     }
 
-    internal Task RefreshLiveAsync() => _session is LiveSession live ? RunAsync(async () =>
+    internal Task RefreshLiveAsync(bool manual = false) => _session is LiveSession live ? RunAsync(async () =>
     {
-        var refresh = live.RefreshAsync();
+        var refresh = live.RefreshAsync(manual);
         Present();
         await refresh;
     }) : Task.CompletedTask;
@@ -190,7 +190,8 @@ public partial class Dashboard : UserControl, IDisposable
     private void UpdateRefreshButton()
     {
         int wait = (_session as LiveSession)?.WaitSeconds ?? 0;
-        RefreshButton.IsEnabled = !_busy && !_storageFault && wait == 0 && _session is not LiveSession { Profiles.ActiveCount: 0 };
+        RefreshButton.IsEnabled = !_busy && !_storageFault && wait == 0 &&
+            _session is not LiveSession { Profiles.ActiveCount: 0, Profiles.ClaudeLink: null };
         if (_session is LiveSession)
             Resources["Refresh"] = wait > 0 ? (_english ? $"Wait {wait}s" : $"Пауза {wait} с")
                 : (_english ? "Refresh" : "Обновить");
@@ -379,6 +380,16 @@ public partial class Dashboard : UserControl, IDisposable
         }
     }
 
+    internal event Action<Guid>? ChatRequested;
+
+    private void OpenLimit(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not ContentControl { DataContext: Card { ChatApp: not null } card } ||
+            ChatRequested == null) return;
+        e.Handled = true;
+        ChatRequested(card.Id);
+    }
+
     private void ToggleCard(object sender, RoutedEventArgs e)
     {
         var id = (Guid)((Button)sender).Tag;
@@ -404,7 +415,7 @@ public partial class Dashboard : UserControl, IDisposable
     private async void RefreshClick(object sender, RoutedEventArgs e)
     {
         if (_session == null) return;
-        if (_session is LiveSession) { await RefreshLiveAsync(); return; }
+        if (_session is LiveSession) { await RefreshLiveAsync(manual: true); return; }
         await RunAsync(async () =>
         {
             await Task.Delay(280);

@@ -194,10 +194,10 @@ public sealed class ClaudeTests : IDisposable
         _usage = new(null, ReadError.Unavailable);
         await Minutes(1);
         Assert.Equal(7, _polls);
-        await Minutes(14); // Waits 2, 4 and 8 minutes.
+        await Minutes(11); // Transient failures wait 2, 4 and at most 5 minutes.
         Assert.Equal(10, _polls);
         _usage = new(new(null, new(20, _clock.Time.AddDays(4))));
-        await Minutes(16);
+        await Minutes(5);
         Assert.Equal(11, _polls);
         await Minutes(3);
         Assert.Equal(14, _polls);
@@ -216,6 +216,31 @@ public sealed class ClaudeTests : IDisposable
         Assert.NotEqual(id, ClaudeLimits.Owner(login.Replace("a@", "b@"), key));
         Assert.Null(ClaudeLimits.Owner(login.Replace("true", "false"), key));
         Assert.Null(ClaudeLimits.Owner(login.Replace("claude.ai", "api_key"), key));
+    }
+
+    [Fact]
+    public async Task ManualUsageRetryStillRespectsMinuteAndIdentity()
+    {
+        using var session = Open();
+        session.Interval = 1;
+        await session.InitializeAsync();
+        _usage = new(null, ReadError.Timeout);
+        await session.RefreshAsync();
+        await session.RefreshAsync(manual: true);
+        Assert.Equal(1, _polls);
+        _clock.Time = _clock.Time.AddMinutes(1);
+        await session.RefreshAsync();
+        Assert.Equal(1, _polls);
+        _usage = new(new(new(3, _clock.Time.AddHours(2)), null));
+        await session.RefreshAsync(manual: true);
+        Assert.Equal(2, _polls);
+        Assert.Null(session.ClaudeRetryAt);
+        Assert.Equal(97m, Assert.Single(BoardModel.Build(session, true, false).Cards).Short.Remaining);
+        _owner = null;
+        _clock.Time = _clock.Time.AddMinutes(1);
+        await session.RefreshAsync(manual: true);
+        Assert.Equal(2, _polls);
+        Assert.True(session.ClaudeBlocked);
     }
 
     [Fact]

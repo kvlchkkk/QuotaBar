@@ -25,7 +25,7 @@ internal sealed record CodexDesktop(string Name, string Home, string UserData) :
         return profile != null && path.Equals(profile.Home, StringComparison.OrdinalIgnoreCase) ? profile : null;
     }
 
-    private static CodexDesktop? FromName(string? name)
+    internal static CodexDesktop? FromName(string? name)
     {
         if (string.IsNullOrEmpty(name) || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')) return null;
         var folder = Path.Combine(Root, name);
@@ -38,31 +38,62 @@ internal sealed record CodexDesktop(string Name, string Home, string UserData) :
         return account == null ? null : Resolve(account.Home);
     }
 
+    // A standard CLI home has no Electron directory. Only consider running Store clients
+    // with an exact OpenAI-Profiles layout, excluding homes already paired to other cards.
+    internal static CodexDesktop? Candidate(string path, LocalProfiles profiles)
+    {
+        var name = Path.GetFileName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)));
+        var target = FromName(name);
+        return target != null && target.UserData.Equals(Path.TrimEndingDirectorySeparator(path),
+            StringComparison.OrdinalIgnoreCase) && !profiles.Codex.Any(p =>
+            target.Home.Equals(Path.TrimEndingDirectorySeparator(p.Home), StringComparison.OrdinalIgnoreCase))
+            ? target : null;
+    }
+
+    internal static CodexDesktop[] RunningCandidates(LocalProfiles profiles)
+    {
+        var targets = new HashSet<CodexDesktop>();
+        foreach (var (pid, command) in Browsers())
+        {
+            if (UserDataArgument(command) is not string path || Candidate(path, profiles) is not { } target ||
+                !target.Available) continue;
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                if (InPackage(process, Family)) targets.Add(target);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception) { }
+        }
+        return targets.ToArray();
+    }
+
     protected override bool Available => Directory.Exists(Home) && Directory.Exists(UserData);
 
-    internal bool Matches(string command)
+    internal bool Matches(string command) =>
+        UserData.Equals(UserDataArgument(command), StringComparison.OrdinalIgnoreCase);
+
+    private static string? UserDataArgument(string command)
     {
         var argv = CommandLineToArgvW(command, out int count);
-        if (argv == 0) return false;
+        if (argv == 0) return null;
         try
         {
-            bool found = false;
+            string? found = null;
             for (int i = 1; i < count; i++)
             {
                 var arg = Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * IntPtr.Size)) ?? "";
-                if (arg.StartsWith("--type=", StringComparison.OrdinalIgnoreCase)) return false;
+                if (arg.StartsWith("--type=", StringComparison.OrdinalIgnoreCase)) return null;
                 const string key = "--user-data-dir=";
                 if (!arg.StartsWith(key, StringComparison.OrdinalIgnoreCase)) continue;
-                if (found || !UserData.Equals(Path.TrimEndingDirectorySeparator(arg[key.Length..]),
-                    StringComparison.OrdinalIgnoreCase)) return false;
-                found = true;
+                if (found != null || !Path.IsPathFullyQualified(arg[key.Length..])) return null;
+                found = Path.TrimEndingDirectorySeparator(arg[key.Length..]);
             }
             return found;
         }
         finally { LocalFree(argv); }
     }
 
-    internal override nint FindWindow()
+    private static IEnumerable<(int Id, string Command)> Browsers()
     {
         using var self = Process.GetCurrentProcess();
         using var search = new ManagementObjectSearcher(
@@ -72,15 +103,22 @@ internal sealed record CodexDesktop(string Name, string Home, string UserData) :
         foreach (ManagementObject item in processes)
         {
             using (item)
+                if (item["CommandLine"] is string command)
+                    yield return ((int)(uint)item["ProcessId"], command);
+        }
+    }
+
+    internal override nint FindWindow()
+    {
+        foreach (var (pid, command) in Browsers())
+        {
+            if (!Matches(command)) continue;
+            try
             {
-                if (item["CommandLine"] is not string command || !Matches(command)) continue;
-                try
-                {
-                    using var process = Process.GetProcessById((int)(uint)item["ProcessId"]);
-                    if (InPackage(process, Family)) return process.MainWindowHandle;
-                }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception) { }
+                using var process = Process.GetProcessById(pid);
+                if (InPackage(process, Family) && process.MainWindowHandle != 0) return process.MainWindowHandle;
             }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception) { }
         }
         return 0;
     }
