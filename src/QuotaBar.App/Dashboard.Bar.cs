@@ -36,9 +36,9 @@ public partial class Dashboard
         else FocusCard(key);
     }
 
-    internal void ChatUnavailable(bool found) => Status.SetCurrentValue(TextBlock.TextProperty, found
-        ? T("Окно Codex в фоне", "Codex is in the background")
-        : T("Не удалось открыть Codex", "Could not open Codex"));
+    internal void ChatUnavailable(string app, bool found) => Status.SetCurrentValue(TextBlock.TextProperty, found
+        ? T($"Окно {app} в фоне", $"{app} is in the background")
+        : T($"Не удалось открыть {app}", $"Could not open {app}"));
 
     private void BarSetupClick(object sender, RoutedEventArgs e)
     {

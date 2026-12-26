@@ -68,7 +68,7 @@ public sealed class CodexDesktopTests
         Click(1);
         Assert.Null(chat);
         Assert.Equal(board.Cards[1].Id, details);
-        var selected = board.Cards[1] with { Live = true, OpensCodex = true };
+        var selected = board.Cards[1] with { Live = true, ChatApp = "Codex" };
         var live = board with { Cards = [board.Cards[3], selected, board.Cards[0]] };
         foreach (var position in new int?[] { null, 50 })
         foreach (var view in Enum.GetValues<BarView>())

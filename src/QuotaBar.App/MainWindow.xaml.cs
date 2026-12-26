@@ -155,7 +155,7 @@ public partial class MainWindow : Window
                 if (!_quitting && Board.Bar.Enabled) Board.ToggleBar();
             };
             Strip.SettingsRequested += ShowBarOptions;
-            Strip.ChatRequested += OpenCodex;
+            Strip.ChatRequested += OpenChat;
             Strip.CardRequested += key =>
             {
                 CancelChatRequest();
@@ -177,11 +177,10 @@ public partial class MainWindow : Window
         request?.Cancel();
     }
 
-    private async void OpenCodex(Guid key)
+    private async void OpenChat(Guid key)
     {
         if (_quitting || _live == null || _openingProfile == key ||
-            Board.Snapshot()?.Cards.Any(c => c.Id == key && c.OpensCodex) != true ||
-            CodexDesktop.ForCard(_live.Profiles, key) is not { } target) return;
+            DesktopChat.ForCard(_live, key) is not { } target) return;
 
         CancelChatRequest();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_live.Lifetime);
@@ -192,13 +191,12 @@ public partial class MainWindow : Window
         {
             nint hwnd = 0;
             try { hwnd = await target.OpenAsync(request.Token); }
-            catch (Exception) { /* No fallback to a different Codex account. */ }
-            if (_quitting || _opening != request || CodexDesktop.ForCard(_live.Profiles, key) != target ||
-                Board.Snapshot()?.Cards.Any(c => c.Id == key && c.OpensCodex) != true) return;
-            if (!request.IsCancellationRequested && CodexDesktop.Focus(hwnd)) return;
+            catch (Exception) { /* Show the card if the app is unavailable. */ }
+            if (_quitting || _opening != request || DesktopChat.ForCard(_live, key) != target) return;
+            if (!request.IsCancellationRequested && DesktopChat.Focus(hwnd)) return;
             Board.OpenFromBar(key);
             Reveal();
-            Board.ChatUnavailable(hwnd != 0);
+            Board.ChatUnavailable(target.AppName, hwnd != 0);
         }
         finally
         {

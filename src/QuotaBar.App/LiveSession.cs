@@ -91,7 +91,7 @@ internal sealed class LiveSession : IBoardSession
     internal Func<Guid, CancellationToken, Task<string?>> ClaudeIdentity { get; init; } = ClaudeBridge.IdentityAsync;
     internal Func<CancellationToken, Task<ClaudeReading>> ClaudeUsage { get; init; } = ClaudeBridge.UsageAsync;
     private DateTimeOffset? _polledClaude;
-    private bool Blocked => ClaudeError is ReadError.SignInRequired or ReadError.IdentityMismatch or ReadError.Forbidden;
+    internal bool ClaudeBlocked => ClaudeError is ReadError.SignInRequired or ReadError.IdentityMismatch or ReadError.Forbidden;
     private int _claudeFailures;
     // Minutes between background checks. Repeated Claude failures stretch the pause up to half an hour.
     internal int Interval { get; set; } = 15;
@@ -101,7 +101,7 @@ internal sealed class LiveSession : IBoardSession
             _claudeFailures == 0 ? 0 : Math.Min(30, 1 << Math.Min(5, _claudeFailures)))));
     private bool VerifyDue => _checkedClaude == null || Now < _checkedClaude || Now - _checkedClaude >= TimeSpan.FromMinutes(5);
     internal bool ClaudeDue => Profiles.ClaudeLink is Guid link && (VerifyDue || PollDue(ClaudeInterval) ||
-        (!Blocked && ClaudeBridge.Read(DirectoryPath) is { } e && e.Link == link &&
+        (!ClaudeBlocked && ClaudeBridge.Read(DirectoryPath) is { } e && e.Link == link &&
          e.At <= Now && (_lastEvent == null || e.At > _lastEvent)));
 
     // Local events are read at any time. The account totals come from the CLI at most once per interval.
@@ -117,7 +117,7 @@ internal sealed class LiveSession : IBoardSession
                 owner != Profiles.ClaudeOwner ? ReadError.IdentityMismatch : ReadError.None;
             _checkedClaude = Now;
         }
-        if (Blocked) return;
+        if (ClaudeBlocked) return;
         var item = ClaudeBridge.Read(DirectoryPath);
         if (item != null && item.Link == link && item.At <= Now && !(item.At <= _lastEvent))
             await RecordClaudeAsync(item.At, item.Limits);

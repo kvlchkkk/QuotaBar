@@ -120,7 +120,7 @@ public partial class BarFace : UserControl
             button.Cursor = Cursors.Hand;
             button.Click += (_, _) =>
             {
-                if (cell.Profile.OpensCodex) OpenChat?.Invoke(cell.Profile.Id);
+                if (cell.Profile.ChatApp != null) OpenChat?.Invoke(cell.Profile.Id);
                 else OpenCard?.Invoke(cell.Profile.Id);
             };
             button.MouseRightButtonUp += (_, e) =>

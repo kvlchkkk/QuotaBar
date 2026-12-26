@@ -1,6 +1,9 @@
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using QuotaBar.App;
 using QuotaBar.Application;
 using QuotaBar.Domain;
@@ -35,6 +38,60 @@ public sealed class ClaudeTests : IDisposable
     });
     private void Send(ClaudeLimits limits, Guid? link = null) =>
         PersonalFiles.Save(ClaudeBridge.Inbox(_root.FullName), new ClaudeEvent(link ?? _profiles.ClaudeLink!.Value, _clock.Time, limits));
+
+    [Fact]
+    public Task LinkedTileRoutesLeftClickToDesktopAndRightClickToLimits() => PrototypeTests.RunSta(async () =>
+    {
+        Send(ClaudeLimits.Parse(Input(), _clock.Time)!);
+        using var session = Open();
+        await session.InitializeAsync();
+        await session.ManageAsync(_profiles with { ClaudeAlias = "Codex" });
+        var target = Assert.IsType<ClaudeDesktop>(DesktopChat.ForCard(session, _profiles.ClaudeKey));
+        Assert.Equal(_profiles.ClaudeLink, target.Link);
+        Assert.Null(DesktopChat.ForCard(session, Guid.NewGuid()));
+
+        var face = new BarFace();
+        var tiles = (StackPanel)face.FindName("Tiles");
+        Guid? chat = null, details = null;
+        face.OpenChat += key => chat = key;
+        face.OpenCard += key => details = key;
+        foreach (var position in new int?[] { null, 50 })
+        foreach (var view in Enum.GetValues<BarView>())
+        {
+            bool english = position == null;
+            var board = BoardModel.Build(session, english, privacy: !english);
+            face.Render(board, new(Group: BarGroup.Claude, TaskbarPosition: position), Palette.Dark, english, false, view);
+            var button = (Button)tiles.Children[0];
+            Assert.Contains(english ? "Open Claude Desktop" : "Открыть Claude Desktop", (string)button.ToolTip);
+            if (!english) Assert.DoesNotContain("Codex", (string)button.ToolTip);
+            chat = details = null;
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(_profiles.ClaudeKey, chat);
+            Assert.Null(details);
+            chat = null;
+            button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right)
+                { RoutedEvent = UIElement.MouseRightButtonUpEvent });
+            Assert.Equal(_profiles.ClaudeKey, details);
+            Assert.Null(chat);
+        }
+        Assert.Equal(0, _polls);
+        await session.ManageAsync(_profiles with { ClaudeLink = Guid.NewGuid() });
+        Assert.NotEqual<DesktopChat>(target, DesktopChat.ForCard(session, _profiles.ClaudeKey));
+    });
+
+    [Fact]
+    public async Task DisconnectedTileStillConnectsOrEditsManualLimits()
+    {
+        using var session = Open();
+        await session.InitializeAsync();
+        await session.ManageAsync(_profiles with { ClaudeLink = null });
+        BarCell Tile() => Assert.Single(BarCell.Build(BoardModel.Build(session, true, false), new(), true));
+        Assert.Null(Tile().Profile.ChatApp);
+        Assert.Contains("Click to connect", Tile().Hint);
+        await session.SetManualAsync(55, 33);
+        Assert.Null(Tile().Profile.ChatApp);
+        Assert.Contains("Click for manual entry", Tile().Hint);
+    }
 
     [Fact]
     public async Task StatusLineToBarChecksOwnerAndKeepsOnlyNormalizedSnapshot()
@@ -244,11 +301,13 @@ public sealed class ClaudeTests : IDisposable
         _clock.Time = _clock.Time.AddMinutes(5);
         await session.ImportClaudeAsync();
         Assert.Equal(ReadError.IdentityMismatch, session.ClaudeError);
+        Assert.Null(Assert.Single(BoardModel.Build(session, true, false).Cards).ChatApp);
         Assert.Null(Assert.Single(BoardModel.Build(session, true, false).Cards).Weekly.Remaining);
         _owner = null;
         _clock.Time = _clock.Time.AddMinutes(5);
         await session.ImportClaudeAsync();
         Assert.Equal(ReadError.SignInRequired, session.ClaudeError);
+        Assert.Null(DesktopChat.ForCard(session, _profiles.ClaudeKey));
         await session.SetManualAsync(55, 33);
         _clock.Time = _clock.Time.AddMinutes(5);
         _owner = _profiles.ClaudeOwner;
