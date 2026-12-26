@@ -6,7 +6,7 @@
     <AssemblyName>QuotaBar</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/QuotaBar.ico</ApplicationIcon>
-    <Version>0.9.9</Version>
+    <Version>1.0.0</Version>
     <StartupObject>QuotaBar.App.App</StartupObject>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
   </PropertyGroup>

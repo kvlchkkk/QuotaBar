@@ -100,7 +100,16 @@ public sealed class MvpTests : IDisposable
                 Assert.True(Get<ScrollViewer>("AccountPage").IsEnabled);
             }
             await Press("Setup");
+            // Simulate the installed layout without contacting GitHub or starting Velopack.
+            view.UpdatesPanel.Visibility = Visibility.Visible;
+            view.VersionText.Text = "QuotaBar 1.0.0";
+            view.UpdateFeedback.Text = "Установлена последняя версия.";
             LiveSessionTests.Preview(view, "mvp-settings");
+            Assert.True(view.UpdateToggle.IsChecked);
+            Assert.Equal(Visibility.Collapsed, view.ThemeOptions.Visibility);
+            await Press("CustomizeButton");
+            Assert.Equal(Visibility.Visible, view.ThemeOptions.Visibility);
+            await Press("CustomizeButton");
             Assert.False(Get<UniformGrid>("Intervals").IsEnabled);
             Assert.Equal(15, live.Interval);
             Get<CheckBox>("BackgroundToggle").IsChecked = true;

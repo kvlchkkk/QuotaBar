@@ -20,9 +20,9 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource Action}"/>
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
                             <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
-                            <Setter TargetName="Thumb" Property="Fill" Value="White"/>
+                            <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource Canvas}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource Accent}"/>
@@ -97,7 +97,7 @@
         <Setter Property="HorizontalAlignment" Value="Center"/>
     </Style>
     <ControlTemplate x:Key="ButtonSkin" TargetType="ButtonBase">
-        <Border x:Name="Box" Background="{TemplateBinding Background}" CornerRadius="7"
+        <Border x:Name="Box" Background="{TemplateBinding Background}" CornerRadius="10"
             Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               RecognizesAccessKey="True"/>
@@ -161,7 +161,22 @@
         <Setter Property="Background" Value="{DynamicResource Surface}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="CornerRadius" Value="15"/>
+    </Style>
+    <Style x:Key="GroupPanel" TargetType="Border" BasedOn="{StaticResource Panel}">
+        <Setter Property="Padding" Value="14,7"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Margin" Value="0,0,0,8"/>
+    </Style>
+    <Style x:Key="SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+        <Setter Property="Margin" Value="3,4,0,6"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="Navigation" TargetType="Button" BasedOn="{StaticResource ActionBase}">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Padding" Value="3,0"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     </Style>
     <Style x:Key="MetricColor" TargetType="Control">
         <Setter Property="Foreground" Value="{DynamicResource Dim}"/>
@@ -172,11 +187,19 @@
             <DataTrigger Binding="{Binding Tone}" Value="Bad"><Setter Property="Foreground" Value="{DynamicResource Bad}"/></DataTrigger>
         </Style.Triggers>
     </Style>
+    <DataTemplate x:Key="CompactMeter">
+        <StackPanel Width="56" VerticalAlignment="Center">
+            <Label Style="{StaticResource MetricColor}" FontSize="15" Padding="0" FontWeight="SemiBold"
+                   HorizontalAlignment="Center" Content="{Binding Text}"/>
+            <ui:MeterBar Height="4" Margin="0,5,0,0" Style="{StaticResource MetricColor}"
+                         Background="{DynamicResource Track}" Fraction="{Binding WidthFraction}"/>
+        </StackPanel>
+    </DataTemplate>
     <DataTemplate x:Key="Meter">
         <StackPanel>
             <DockPanel Margin="0,0,0,7">
                 <TextBlock Text="{Binding Label}" Style="{StaticResource Hint}"/>
-                <Label HorizontalAlignment="Right" FontWeight="SemiBold" FontSize="15" Padding="0"
+                <Label HorizontalAlignment="Right" FontWeight="SemiBold" FontSize="16" Padding="0"
                        Style="{StaticResource MetricColor}" Content="{Binding Text}"/>
             </DockPanel>
             <ui:MeterBar Height="6" Style="{StaticResource MetricColor}" Background="{DynamicResource Track}"

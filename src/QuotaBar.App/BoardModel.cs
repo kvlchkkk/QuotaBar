@@ -10,13 +10,23 @@ public enum SortBy { Profile, Session, Week, Reset }
 public sealed record Meter(string Label, decimal? Remaining, string Text, string Tone,
     string Date, string Until, DateTimeOffset? Deadline)
 {
+    internal static string ToneFor(decimal? value) => value switch
+    {
+        >= 60 => "Good", >= 30 => "Mid", >= 10 => "Low", >= 0 => "Bad", _ => "Dim"
+    };
+
     public string Brief { get; init; } = "";
     public double WidthFraction => (double)(Remaining ?? 0m) / 100;
 }
 
 public sealed record Card(Guid Id, int Slot, string Service, string Alias, bool Manual, string Note,
     Meter Short, Meter Weekly, string TimeLabel, bool Expanded, string Source, string AccessibleName,
-    bool Live = false, bool ClaudeLinked = false, string? ChatApp = null);
+    bool Live = false, bool ClaudeLinked = false, string? ChatApp = null)
+{
+    public bool HasMeters => Short.Remaining.HasValue || Weekly.Remaining.HasValue;
+    public bool ShowDescription => !HasMeters;
+    public string Description { get; init; } = "";
+}
 
 public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdown, string Reset, double Fraction,
     string LastRead)
@@ -56,7 +66,7 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
         {
             var observation = pool.Windows.SingleOrDefault(o => o.Change.Key == key);
             var pct = observation?.CurrentPercent(now);
-            var tone = pct switch { >= 60 => "Good", >= 30 => "Mid", >= 10 => "Low", >= 0 => "Bad", _ => "Dim" };
+            var tone = Meter.ToneFor(pct);
             var reset = observation?.Change.ResetsAt;
             var valid = pct != null ? reset : null;
             var text = pct switch { null => "—", > 0 and < 1 => "<1%", _ => $"{pct:0.#}%" };
@@ -126,7 +136,18 @@ public sealed record BoardModel(Card[] Cards, string NextProfile, string Countdo
             return new(binding.Id, i, service, alias, manual, note, a, b,
                 note.Length > 0 ? note : a.Until, binding.Id == expanded, source,
                 $"{service}, {alias}, {a.Label} {a.Text}, {b.Label} {b.Text}, {note}", live != null, linked,
-                live == null ? null : DesktopChat.ForCard(live, binding.Id)?.AppName);
+                live == null ? null : DesktopChat.ForCard(live, binding.Id)?.AppName)
+            {
+                Description = error switch
+                {
+                    ReadError.Incompatible or ReadError.InvalidData => T("Не удалось распознать лимиты.", "Unrecognized limit data."),
+                    ReadError.Offline or ReadError.Timeout => T("Проверьте подключение к сети.", "Check your network connection."),
+                    ReadError.IdentityMismatch or ReadError.SignInRequired => T("Проверьте вход в профиль.", "Check account sign-in."),
+                    _ when state == Freshness.Stale => T("Последние лимиты устарели.", "Previous limits are out of date."),
+                    _ when manual && !linked => T("Введите остатки вручную.", "Enter remaining limits manually."),
+                    _ => T("Нет актуальных значений.", "No current limits.")
+                }
+            };
         }
 
         var rows = session.Pools.Select(Create).Where(c => live == null ||

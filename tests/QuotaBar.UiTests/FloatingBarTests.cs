@@ -260,6 +260,16 @@ public sealed class FloatingBarTests
         var options = (ScrollViewer)view.FindName("BarPage");
         Assert.Equal(Visibility.Visible, options.Visibility);
         Assert.Equal(0d, options.ScrollableHeight);
+        Assert.True(view.PlacementTab.IsChecked);
+        view.ContentTab.IsChecked = true;
+        view.Measure(new Size(492, view.PreferredHeight));
+        view.Arrange(new Rect(view.DesiredSize));
+        LiveSessionTests.Preview(view, "evolution-content");
+        Assert.Equal(Visibility.Visible, ((FrameworkElement)view.ModeBoth.Parent).Visibility);
+        Assert.True(view.BarPreview.DesiredSize.Width > 0);
+        view.BehaviorTab.IsChecked = true;
+        LiveSessionTests.Preview(view, "evolution-behavior");
+        Assert.Equal(Visibility.Visible, view.BarTopmostToggle.Visibility);
         view.ChangeBar(new BarSettings(PassThrough: true, AutoHide: true));
         Assert.False(view.Bar.AutoHide);
         view.ToggleBar();

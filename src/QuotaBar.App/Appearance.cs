@@ -23,28 +23,28 @@ internal static class Appearance
             host[key] = brush;
         }
 
-        Brush("Canvas", "131419", "F4F5FA", "000000");
-        Brush("Surface", "1D1F26", "FFFFFF", "0C0D11");
-        Brush("Edge", "2C2F3A", "DFE2EB", "252631");
-        Brush("Hover", "303342", "E5E8F4", "222433");
-        Brush("Selected", "393C4C", "FFFFFF", "30313D");
-        Brush("Ink", "F4F5FB", "191C28");
-        Brush("Muted", "B4B8CA", "545C70");
+        Brush("Canvas", "14141E", "FCFCFF", "000000");
+        Brush("Surface", "20202E", "F0EFF9", "101013");
+        Brush("Edge", "333344", "DCDBEE", "2C2B33");
+        Brush("Hover", "2A293E", "E6E4F6", "212027");
+        Brush("Selected", "352E53", "E2DBFF", "251D3E");
+        Brush("Ink", "F6F5FF", "191932", "FFFFFF");
+        Brush("Muted", "ABAAC1", "605F77", "ACAAB8");
         Brush("Dim", "979DB3", "646C81");
-        Brush("Accent", "B5A7FF", "6045BC");
-        Brush("Wash", "30294C", "EAE4FF", "1C1533");
-        Brush("HeroEnd", "201F32", "F0EDFF", "100D1C");
+        Brush("Accent", "B3A1FF", "6543CD", "B3A1FF");
+        Brush("Wash", "352E53", "E6DFFF", "251D3E");
+        Brush("HeroEnd", "20202E", "F0EFF9", "100F18");
         Brush("HeroEdge", "473C6A", "DCD5FF", "3B3255");
-        Brush("Track", "373A46", "E7EAF1", "292932");
-        Brush("Good", "5CDBAD", "007B57");
-        Brush("Mid", "F2CB68", "946400");
-        Brush("Low", "FF9F64", "B04808");
-        Brush("Bad", "FF798A", "C42B47");
+        Brush("Track", "39394D", "D4D3E5", "2C2B33");
+        Brush("Good", "59DFB9", "00765C");
+        Brush("Mid", "BCA9FF", "6543CD");
+        Brush("Low", "FFBA76", "AD4E00");
+        Brush("Bad", "FF899B", "C32445");
         Brush("Codex", "8CB6FF", "225DC1");
         Brush("CodexBg", "253450", "E3EDFF");
         Brush("Claude", "FF996F", "BC4C20");
         Brush("ClaudeBg", "422E29", "FDEAE1");
-        Brush("Action", "7256D9", "684BCF");
+        Brush("Action", "7551DE", "6543CD");
         if (SystemParameters.HighContrast)
         {
             foreach (var key in new[] { "Canvas", "Surface", "Wash", "HeroEnd", "CodexBg", "ClaudeBg" })
@@ -99,10 +99,14 @@ internal static class Appearance
         ("BarPass", "Пропускать клики сквозь полосу", "Pass clicks through the bar"),
         ("BarShortcutLabel", "Показать или скрыть полосу · A–Z", "Toggle floating bar · A–Z"),
         ("DemoLabel", "ДЕМО", "DEMO"), ("Settings", "Настройки", "Settings"),
-        ("Manage", "Управление аккаунтами", "Manage accounts"), ("ManageTitle", "Аккаунты", "Accounts"),
+        ("General", "Общие", "General"), ("Interface", "Интерфейс", "Interface"),
+        ("ApplicationSection", "Приложение", "Application"), ("Customize", "Оформление и язык", "Appearance and language"),
+        ("Placement", "Размещение", "Placement"), ("Behavior", "Поведение", "Behavior"),
+        ("ContentTab", "Содержимое", "Content"), ("PreviewLabel", "Предпросмотр", "Preview"),
+        ("Manage", "Аккаунты", "Manage accounts"), ("ManageTitle", "Аккаунты", "Accounts"),
         ("AddCodex", "+ Добавить Codex", "+ Add Codex"), ("NameLabel", "Название", "Name"),
-        ("Startup", "Запускать в трее при входе в Windows", "Start in tray at Windows sign-in"),
-        ("AutoUpdate", "Обновлять QuotaBar автоматически", "Update QuotaBar automatically"),
+        ("Startup", "Запускать в трее вместе с Windows", "Start in tray at Windows sign-in"),
+        ("AutoUpdate", "Автообновление QuotaBar", "Update QuotaBar automatically"),
         ("CheckUpdate", "Проверить обновления", "Check for updates"),
         ("BackgroundLabel", "Обновлять лимиты в фоне", "Refresh limits in background"),
         ("EveryMinute", "Каждую минуту", "Every minute"), ("EveryFive", "5 минут", "5 minutes"), ("EveryQuarter", "15 минут", "15 minutes"),
@@ -118,7 +122,7 @@ internal static class Appearance
         ("Shortcut", "Открыть или скрыть панель · A–Z", "Toggle panel · A–Z"),
         ("Apply", "Применить", "Apply"), ("Disable", "Отключить", "Disable"),
         ("Privacy", "Скрыть имена", "Hide names"), ("Next", "Ближайший сброс", "Next reset"),
-        ("Accounts", "Остатки по аккаунтам", "Remaining by account"), ("CardsLabel", "Карточки", "Cards"),
+        ("Accounts", "Остатки", "Remaining by account"), ("CardsLabel", "Карточки", "Cards"),
         ("TableLabel", "Компактно", "Compact"), ("Refresh", "Обновить", "Refresh"),
         ("Back", "Назад", "Back"), ("Theme", "Тема", "Theme"), ("Language", "Язык", "Language"),
         ("Dark", "Тёмная", "Dark"), ("Light", "Светлая", "Light"), ("SystemMode", "Система", "System"),

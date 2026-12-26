@@ -54,6 +54,12 @@ public partial class Dashboard
             badge.SetResourceReference(ForegroundProperty, id == TrayKey ? "Accent" : "Muted");
             DockPanel.SetDock(badge, Dock.Right);
             line.Children.Add(badge);
+            line.Children.Add(new ContentControl
+            {
+                Content = new { Manual = id == settings.ClaudeKey },
+                ContentTemplate = (DataTemplate)FindResource("ProviderIcon"),
+                Margin = new Thickness(0, 0, 10, 0)
+            });
             line.Children.Add(new TextBlock
             {
                 Text = label,
@@ -64,11 +70,12 @@ public partial class Dashboard
             var button = new Button
             {
                 Content = line,
-                Height = 44,
+                Height = 50,
                 Padding = new Thickness(13, 0, 13, 0),
                 Margin = new Thickness(0, 0, 0, 5),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
+            button.SetResourceReference(ForegroundProperty, "Ink");
             button.SetResourceReference(BackgroundProperty, id == _editing ? "Wash" : "Surface");
             button.SetResourceReference(BorderBrushProperty, id == _editing ? "Accent" : "Edge");
             System.Windows.Automation.AutomationProperties.SetName(button, label + ", " + state);

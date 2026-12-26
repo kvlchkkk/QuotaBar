@@ -1,12 +1,20 @@
 # QuotaBar
 
-**Windows 11 x64 · 0.9.9 · [MIT](LICENSE)**
+**Windows 11 x64 · 1.0.0 · [MIT](LICENSE)**
 
 [Скачать установщик](https://github.com/kvlchkkk/QuotaBar/releases/latest/download/QuotaBar-Setup-x64.exe) · [Переносимая версия](https://github.com/kvlchkkk/QuotaBar/releases/latest/download/QuotaBar-Portable-x64.zip) · [Все выпуски](https://github.com/kvlchkkk/QuotaBar/releases)
 
 QuotaBar is an independent Windows tray and floating usage monitor for Codex and Claude Code. Install the x64 setup or extract the entire portable ZIP. Exit older copies from the tray first. Both packages include .NET and check GitHub for stable updates. You can disable updates in Settings. The binaries are unsigned.
 
-**Переход с 0.9.7 или 0.9.8.** Дождитесь автообновления или выберите «Настройки → Проверить обновления» и сверните приложение в трей.
+### Evolution
+
+| Карточки | Компактный режим |
+| --- | --- |
+| ![Остатки на демонстрационных данных](docs/previews/cards.png) | ![Сортируемая таблица](docs/previews/compact.png) |
+
+В настройках полосы есть предпросмотр и три вкладки «Размещение», «Содержимое» и «Поведение». Цветовую тему и язык можно изменить в разделе «Интерфейс».
+
+**Переход с 0.9.7–0.9.9.** Дождитесь автообновления или выберите «Настройки → Проверить обновления» и сверните приложение в трей.
 
 **Переход с 0.9.6 и ранее.** Завершите QuotaBar через меню трея, запустите установщик один раз. Для переносимой версии распакуйте весь ZIP в новую доступную для записи папку и запустите верхний `QuotaBar.exe`. При смене пути заново включите автозапуск, если он использовался. Настройки и история остаются в `%LOCALAPPDATA%\QuotaBar`. Сборки без цифровой подписи. Контрольные суммы доступны в релизе.
 
@@ -26,7 +34,7 @@ QuotaBar показывает остатки Codex на пять часов и �
 
 **[Подключить Claude](docs/14-claude.md)** · [История изменений](CHANGELOG.md) · **[Как пользоваться MVP](docs/12-mvp.md)** · [Быстрый старт](docs/START.txt) · [Проверка реальных профилей](docs/11-codex.md)
 
-При первом запуске откройте «Настройки → Управление аккаунтами → Добавить Codex» и выберите уже авторизованный CODEX_HOME. Версия 0.9.9 читает привязки и настройки начиная с 0.7. При первом запуске полоса включена. Автозапуск в трее и фоновое обновление лимитов включаются отдельно.
+При первом запуске откройте «Настройки → Аккаунты → Добавить Codex» и выберите уже авторизованный CODEX_HOME. Версия 1.0.0 читает привязки и настройки начиная с 0.7. При первом запуске полоса включена. Автозапуск в трее и фоновое обновление лимитов включаются отдельно.
 
 [Трей и горячая клавиша](docs/10-tray.md) · [Дизайн-система](docs/09-prototype.md) · [Интерфейс](src/QuotaBar.App) · [Тесты WPF](tests/QuotaBar.UiTests)
 

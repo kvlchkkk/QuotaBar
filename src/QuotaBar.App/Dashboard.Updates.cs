@@ -53,6 +53,7 @@ public partial class Dashboard
         {
             _updateTimer.Stop();
             _download?.Cancel();
+            UpdateProgress.Visibility = Visibility.Collapsed;
             UpdateFeedback.Text = "";
         }
     }
@@ -82,7 +83,14 @@ public partial class Dashboard
                     return;
                 }
                 UpdateFeedback.Text = T("Загружаем обновление…", "Downloading update…");
-                await manager.DownloadUpdatesAsync(release, null, request.Token);
+                UpdateProgress.Fraction = 0;
+                UpdateProgress.Visibility = Visibility.Visible;
+                IProgress<int> progress = new Progress<int>(percent =>
+                {
+                    if (_download == request && !request.IsCancellationRequested)
+                        UpdateProgress.Fraction = Math.Clamp(percent / 100d, 0, 1);
+                });
+                await manager.DownloadUpdatesAsync(release, progress.Report, request.Token);
                 request.Token.ThrowIfCancellationRequested();
             }
             var package = manager.UpdatePendingRestart ?? throw new InvalidOperationException();
@@ -90,6 +98,8 @@ public partial class Dashboard
             if (_busy || PickingDirectory || Editor.Visibility == Visibility.Visible ||
                 AccountPage.Visibility == Visibility.Visible || _inTray?.Invoke() != true)
             {
+                UpdateProgress.Fraction = 1;
+                UpdateProgress.Visibility = Visibility.Visible;
                 UpdateFeedback.Text = T("Обновление готово. Закройте настройки и сверните панель в трей.",
                     "Ready. Leave settings and hide the panel to restart.");
                 next = TimeSpan.FromSeconds(15);
@@ -105,6 +115,7 @@ public partial class Dashboard
         }
         finally
         {
+            if (next == CheckInterval) UpdateProgress.Visibility = Visibility.Collapsed;
             _download = null;
             CheckUpdate.IsEnabled = true;
             if (next == CheckInterval) _manualUpdate = false;

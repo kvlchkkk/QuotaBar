@@ -59,6 +59,22 @@ public sealed class PrototypeTests
         Assert.Equal(scenario == Scenario.Extended ? 6 : 4, model.Cards.Length);
     }
 
+    [Theory]
+    [InlineData(Scenario.Exhausted, 0, true)]
+    [InlineData(Scenario.Offline, 1, false)]
+    [InlineData(Scenario.Missing, 3, false)]
+    public Task EvolutionDistinguishesZeroFromMissing(Scenario scenario, int index, bool hasMeters) =>
+        RunSta(async () =>
+        {
+            using var view = new Dashboard(new Clock());
+            await view.SelectScenarioAsync(scenario);
+            var card = view.Snapshot()!.Cards[index];
+            Assert.Equal(hasMeters, card.HasMeters);
+            Assert.NotEqual(hasMeters, card.ShowDescription);
+            if (!hasMeters) Assert.False(string.IsNullOrWhiteSpace(card.Description));
+            LiveSessionTests.Preview(view, $"evolution-{scenario}");
+        });
+
     [Fact]
     public async Task SortAndColorThresholds()
     {
@@ -125,7 +141,9 @@ public sealed class PrototypeTests
             .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Draw("editor", (int)view.PreferredHeight);
         Assert.Equal("68", ((TextBox)view.FindName("SessionInput")).Text);
-        ((TextBox)view.FindName("SessionInput")).Text = "101";
+        Assert.Equal("68%", Assert.IsType<Meter>(view.ShortPreview.Content).Text);
+        view.SessionInput.Text = "101";
+        Assert.Null(Assert.IsType<Meter>(view.ShortPreview.Content).Remaining);
         Press("SaveButton");
         Assert.Equal(Visibility.Visible, ((TextBlock)view.FindName("ValidationError")).Visibility);
         Press("Setup");
@@ -136,6 +154,7 @@ public sealed class PrototypeTests
         Press("CompactMode");
         Draw("compact", (int)view.PreferredHeight);
         var compactHeight = scroller.ScrollableHeight;
+        Assert.Equal(8, Children<MeterBar>(rows).Count());
         Press("CardsMode");
         Draw("light", (int)view.PreferredHeight);
         var fullHeight = scroller.ScrollableHeight;

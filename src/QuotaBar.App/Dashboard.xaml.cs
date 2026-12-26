@@ -24,12 +24,12 @@ public partial class Dashboard : UserControl, IDisposable
     internal event Action? ClockChanged;
     internal PanelShortcut? Shortcut { get; set; }
     private bool _shortcutFailed, _trayMissing, _storageFault;
-    public double PreferredHeight => BarPage.Visibility == Visibility.Visible ? 790 :
+    public double PreferredHeight => BarPage.Visibility == Visibility.Visible ? 692 :
         AccountPage.Visibility == Visibility.Visible ? 652 :
-        SettingsPage.Visibility == Visibility.Visible ? (_session is LiveSession ? 734 : 720) :
-        Editor.Visibility == Visibility.Visible ? 332 :
-        (_compact ? 426 : 704) + (_expanded.HasValue ? 100 : 0) +
-        (_session is LiveSession && DataContext is BoardModel model ? (model.Cards.Length - 4) * (_compact ? 53 : 109) : 0);
+        SettingsPage.Visibility == Visibility.Visible ? (_session is LiveSession ? 758 : 720) :
+        Editor.Visibility == Visibility.Visible ? 472 :
+        (_compact ? 516 : 704) + (_expanded.HasValue ? 100 : 0) +
+        (_session is LiveSession && DataContext is BoardModel model ? (model.Cards.Length - 4) * (_compact ? 62 : 109) : 0);
 
     public Dashboard() : this(TimeProvider.System) { }
 
@@ -180,6 +180,8 @@ public partial class Dashboard : UserControl, IDisposable
             if (_preferences?.Current.Tray != null) SavePreferences();
         }
         DataContext = model;
+        if (BarPage.Visibility == Visibility.Visible && model != null)
+            BarPreview.Render(model, Bar, _palette, _english, false);
         var warning = _session is DemoSession { Scenario: Scenario.Offline or Scenario.Stale }
             || _session is LiveSession live && (live.Reading || !live.Complete);
         Signal.SetResourceReference(ShapeFill, warning ? "Mid" : "Good");
@@ -290,11 +292,22 @@ public partial class Dashboard : UserControl, IDisposable
         Present();
     }
 
+    private void CustomizeClick(object sender, RoutedEventArgs e)
+    {
+        ThemeOptions.Visibility = ThemeOptions.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        if (ThemeOptions.Visibility == Visibility.Visible) ThemeOptions.BringIntoView();
+        ViewChanged?.Invoke();
+    }
+
     private void OpenSettings(object sender, RoutedEventArgs e)
     {
         if (SettingsPage.Visibility == Visibility.Visible) { ShowHome(); return; }
         Home.Visibility = Editor.Visibility = AccountPage.Visibility = BarPage.Visibility = Visibility.Collapsed;
+        bool live = _session is LiveSession;
+        ThemeOptions.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+        SettingsHelp.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
         SettingsPage.Visibility = Visibility.Visible;
+        SettingsPage.ScrollToHome();
         ViewChanged?.Invoke();
         ReturnButton.Focus();
     }
@@ -401,10 +414,25 @@ public partial class Dashboard : UserControl, IDisposable
 
     private void EditClick(object sender, RoutedEventArgs e) => EditManual((Card)((Button)sender).DataContext);
 
+    private void PreviewManual(object sender, TextChangedEventArgs e) => PreviewManualValues();
+
+    private void PreviewManualValues()
+    {
+        if (ShortPreview == null || WeekPreview == null) return;
+        Meter Preview(TextBox input, string label)
+        {
+            int? value = int.TryParse(input.Text, out int n) && n is >= 0 and <= 100 ? n : null;
+            return new(label, value, value.HasValue ? $"{value}%" : "—", Meter.ToneFor(value), "", "", null);
+        }
+        ShortPreview.Content = Preview(SessionInput, T("5 часов", "5 hours"));
+        WeekPreview.Content = Preview(WeeklyInput, T("Неделя", "Weekly"));
+    }
+
     private void EditManual(Card card)
     {
         SessionInput.Text = card.Short.Remaining?.ToString("0") ?? "";
         WeeklyInput.Text = card.Weekly.Remaining?.ToString("0") ?? "";
+        PreviewManualValues();
         ValidationError.Visibility = Visibility.Hidden;
         Home.Visibility = SettingsPage.Visibility = Visibility.Collapsed;
         Editor.Visibility = Visibility.Visible;

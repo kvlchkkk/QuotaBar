@@ -62,6 +62,8 @@ public partial class Dashboard
         _filling = true;
         try
         {
+            if (Snapshot() is { } preview)
+                BarPreview.Render(preview, Bar, _palette, _english, false);
             BarEnabledToggle.IsChecked = Bar.Enabled;
             BarTopmostToggle.IsChecked = Bar.Docked || Bar.Topmost;
             BarTopmostToggle.IsEnabled = !Bar.Docked;

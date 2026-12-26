@@ -202,18 +202,29 @@ public sealed class ShellTests
         return PrototypeTests.RunSta(async () =>
         {
             var panel = new MainWindow(false) { Opacity = 0, ShowActivated = false };
+            // Use an isolated preference file when another copy owns the default shortcuts.
+            var key = 'Q';
+            DirectoryInfo? folder = null;
             try
             {
+                if (Environment.GetEnvironmentVariable("QUOTABAR_TEST_SHORTCUT") is [>= 'A' and <= 'Z'] custom)
+                {
+                    key = custom[0];
+                    folder = Directory.CreateTempSubdirectory("QB-Tray-");
+                    var prefs = new PreferenceStore(folder.FullName);
+                    prefs.Save(new Preferences(Shortcut: key, Bar: new BarSettings(Shortcut: null)));
+                    panel.Board.LoadPreferences(prefs, null);
+                }
                 panel.Show();
                 var hwnd = new WindowInteropHelper(panel).Handle;
                 for (int i = 0; i < 50 && !panel.TrayReady; i++) await Task.Delay(50);
                 Assert.True(panel.TrayReady);
                 Assert.False(panel.ShowInTaskbar);
-                Assert.Equal('Q', panel.Board.Shortcut?.Letter);
-                Assert.True(Native.PostMessage(hwnd, Native.HotKey, 'Q', 0));
+                Assert.Equal(key, panel.Board.Shortcut?.Letter);
+                Assert.True(Native.PostMessage(hwnd, Native.HotKey, key, 0));
                 await Task.Delay(100);
                 Assert.False(panel.IsVisible);
-                Assert.True(Native.PostMessage(hwnd, Native.HotKey, 'Q', 0));
+                Assert.True(Native.PostMessage(hwnd, Native.HotKey, key, 0));
                 await Task.Delay(100);
                 Assert.True(panel.IsVisible);
                 panel.Close();
@@ -228,9 +239,9 @@ public sealed class ShellTests
                 var apply = (Button)panel.Board.FindName("ApplyShortcut");
                 input.Text = "1";
                 apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert.Equal('Q', panel.Board.Shortcut?.Letter);
+                Assert.Equal(key, panel.Board.Shortcut?.Letter);
                 Assert.Equal(Visibility.Visible, ((TextBlock)panel.Board.FindName("ShellNotice")).Visibility);
-                input.Text = "Q";
+                input.Text = key.ToString();
                 apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal(Visibility.Collapsed, ((TextBlock)panel.Board.FindName("ShellNotice")).Visibility);
                 var source = HwndSource.FromHwnd(hwnd);
@@ -290,6 +301,7 @@ public sealed class ShellTests
             finally
             {
                 if (panel.IsLoaded) panel.Quit();
+                folder?.Delete(true);
             }
         });
     }
